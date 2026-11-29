@@ -301,9 +301,9 @@ describe('auto-save', () => {
     expect(backend.saves).toEqual([])
   })
 
-  test('a save of a recovered draft keeps the unchanged blocks, and auto-save works again', async () => {
+  test('a save of a recovered draft writes the draft exactly, and auto-save works again', async () => {
     backend.write('/a.md', '#   A\n\nText of A.\n')
-    await tabs.recover({ path: '/a.md', text: '# A\n\nRecovered.\n', raw: false })
+    await tabs.recover({ path: '/a.md', text: '#   A\n\nRecovered.\n', raw: false })
     expect(await tabs.save()).toBe(true)
     expect(backend.files.get('/a.md')!.text).toBe('#   A\n\nRecovered.\n')
     expect(tabs.active!.banner).toBeNull()
@@ -328,6 +328,13 @@ describe('auto-save', () => {
     expect(tabs.active!.rawText).toBe('# A\n\nRaw edit.\n')
     tabs.leaveRaw()
     expect(docText()).toContain('Raw edit.')
+  })
+
+  test('a recovered draft keeps its hidden text, also in a new tab', async () => {
+    const text = '# A\n\nSee [x].\n\n[x]: https://example.com\n'
+    await tabs.recover({ path: '/a.md', text, raw: false })
+    await tabs.recover({ path: '/a.md', text: text.replace('See', 'Look at'), raw: false })
+    expect(tabs.drafts().map((d) => d.text)).toEqual([text, text.replace('See', 'Look at')])
   })
 
   test('two drafts of the same file both come back', async () => {

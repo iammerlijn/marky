@@ -229,8 +229,9 @@ export class Tabs {
     const tab = this.active!
     const source = draft.raw || tab.rawOnly ? null : this.tryLoad(draft.text)
     if (source) {
-      // The source stays the file on disk: a save keeps the original text of the blocks that
-      // the draft did not change.
+      // The draft is the source: a save writes it exactly, also its hidden blocks. The draft
+      // already has the original text of the blocks that were not edited.
+      tab.source = source
       this.view.updateState(this.stateFor(source))
     } else {
       // Raw mode. rawStart is the file, so back to the editor reads the draft.
