@@ -6,6 +6,8 @@ import 'prosemirror-view/style/prosemirror.css'
 import '../styles/tokens.css'
 import '../styles/document.css'
 import '../styles/outline.css'
+import '../styles/find.css'
+import '../styles/links.css'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -13,10 +15,12 @@ import { homeDir } from '@tauri-apps/api/path'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message } from '@tauri-apps/plugin-dialog'
 import { mount } from 'svelte'
+import { FIND_EVENT, documentFinder } from '../editor/plugins/find'
 import { JUMP_EVENT } from '../editor/plugins/outline'
 import { anchor, release, restore, type Anchor } from '../editor/plugins/places'
 import { createEditor, markdownOf } from '../editor/setup'
 import App from './App.svelte'
+import FindBar from './FindBar.svelte'
 import {
   getSettings,
   isNotGranted,
@@ -48,8 +52,9 @@ const syncFullscreen = async () =>
   document.documentElement.classList.toggle('fullscreen', await appWindow.isFullscreen())
 void syncFullscreen()
 void appWindow.onResized(() => void syncFullscreen())
-// The first window restores and saves the session and takes the files from the command line.
-// A window from Cmd/Ctrl+N starts empty.
+// The first window takes the files from the command line and starts on the welcome screen:
+// Marky does not open the files of the last run again. A window from Cmd/Ctrl+N starts with
+// a new file.
 const isFirstWindow = appWindow.label === 'main'
 const editorRoot = document.getElementById('editor')!
 // Check for unsaved edits a short time after a change. The editor calls it for each new document.
@@ -222,8 +227,7 @@ const rawTabs = new Set<number>()
 // A file that a tab shows for the first time goes to the top of the Recent list.
 const known = new Map<number, string>()
 
-// Window title, the visible editor and the session for the next start.
-const SESSION = 'marky.session'
+// Window title and the visible editor.
 function update() {
   const active = tabs.active
   for (const id of rawTabs) {
@@ -252,12 +256,6 @@ function update() {
   rawRoot.hidden = !inRaw
   void appWindow.setTitle(active ? `${active.dirty ? '• ' : ''}${name(active)} — Marky` : 'Marky')
   writeDrafts()
-  if (!isFirstWindow) return
-  try {
-    localStorage.setItem(SESSION, JSON.stringify(tabs.session()))
-  } catch {
-    // Without storage, the next start opens no tabs.
-  }
 }
 tabs.subscribe(update)
 editorRoot.hidden = true
@@ -335,6 +333,25 @@ function travel(place: Place | null) {
 
 const isOpen = (id: number) => tabs.tabs.some((t) => t.id === id)
 
+// The find bar searches the view of the active tab. A new tab, or a change between the document
+// and the source view, searches again.
+const documentView = documentFinder(view)
+const findBar = mount(FindBar, {
+  target: chrome,
+  props: {
+    finder: () => (!tabs.active ? null : tabs.active.rawText === null ? documentView : (raw?.finder ?? null)),
+    onClose: focusActive,
+  },
+})
+let searched = ''
+tabs.subscribe(() => {
+  const shown = tabs.active ? `${tabs.active.id}:${tabs.active.rawText !== null}` : ''
+  if (shown === searched) return
+  searched = shown
+  findBar.refresh()
+})
+document.addEventListener(FIND_EVENT, () => findBar.update())
+
 function perform(action: Action) {
   if (action === 'open') void chooseFile()
   else if (action === 'save') void run(() => tabs.save())
@@ -356,6 +373,7 @@ function perform(action: Action) {
     tabs.activateNext(action === 'next-tab' ? 1 : -1)
     focusActive()
   } else if (action === 'settings') void run(() => invoke('open_settings'))
+  else if (action === 'find' || action === 'find-replace') void findBar.open(action === 'find-replace')
 }
 
 listenForShortcuts(perform)
@@ -386,17 +404,13 @@ await onDroppedFiles((paths) => void openPaths(paths))
 await onFileChanged((path, version) => void run(() => tabs.changed(path, version)))
 await fonts.catch(() => {})
 
-// Reopen the tabs of the last session. A file that is gone now is skipped without a message.
+// Recover the drafts from before an abnormal exit.
 if (isFirstWindow) try {
-  const session = JSON.parse(localStorage.getItem(SESSION) ?? 'null') as ReturnType<Tabs['session']> | null
-  for (const path of session?.paths ?? []) await tabs.open(path).catch(() => {})
   for (const key of draftKeys) {
     for (const draft of JSON.parse(localStorage.getItem(key) ?? '[]') as Draft[]) await tabs.recover(draft).catch(() => {})
   }
-  const active = tabs.tabs.find((t) => t.path === session?.active)
-  if (active) tabs.activate(active.id)
 } catch {
-  // No session.
+  // No drafts.
 } finally {
   // The recovered drafts are now in the drafts of this window.
   writeDraftsOn = true
@@ -409,11 +423,15 @@ if (isFirstWindow) try {
 }
 
 await onOpenFiles(openPaths, isFirstWindow)
+if (!isFirstWindow) tabs.newTab()
 void invoke('bench_mark', { label: 'opened' })
 // The window starts hidden (tauri.conf.json, new_window in src-tauri/src/lib.rs), so that no
 // empty window shows. Show it now: the next paint has the document. Not in a frame callback:
-// a hidden web view can stop the frames.
-void appWindow.show()
+// a hidden web view can stop the frames. Then the new file of a new window gets the cursor,
+// so that the user can type at once.
+void appWindow.show().then(() => {
+  if (!isFirstWindow) focusActive()
+})
 
 // For dev/measure-app.sh: the time from the process start to the painted files. The backend
 // prints it only when MARKY_BENCH is set.

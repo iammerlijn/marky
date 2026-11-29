@@ -23,7 +23,7 @@ Open a file, edit it, close it. There are no folders, no vaults and no setup.
 - **Code blocks** with Shiki highlighting for about 55 languages, a language label and a copy button.
 - **Front matter** shows as a properties panel above the document. You can edit the fields.
 - **Markdown shortcuts while you type.** `# ` makes a heading, `- [ ] ` makes a task, and `/` opens a menu to insert a table, a diagram, a collapsible section, a code block or an image.
-- **Tabs.** Keep several files open in one window. A dot shows unsaved edits. Marky reopens your tabs at the next start.
+- **Tabs.** Keep several files open in one window. A dot shows unsaved edits. Marky starts on the welcome screen with your recent files. `Cmd/Ctrl+N` opens a new window with a new file.
 - **Changes on disk.** When another app changes an open file, Marky reloads it. If you have unsaved edits, Marky asks which version to keep. Auto-save stops until you click **Keep mine** or **Load from disk**.
 - **Auto-save.** Marky saves your edits to the file a moment after you stop typing, so `Cmd/Ctrl+S` is rarely necessary. Marky does not auto-save a new untitled tab and does not choose a file name for you: save it one time. After an abnormal exit, Marky recovers the unsaved edits. Marky does not auto-save a recovered draft over its file: save it to keep it.
 - **Light and dark mode** follow the system setting. To use one theme always, choose Light or Dark in the settings (`Cmd+,` on macOS, `Ctrl+,` on Linux).
@@ -38,6 +38,12 @@ A thin rail at the left edge shows one dash for each heading. Hover over the rai
 `Cmd+Shift+M` (macOS) or `Ctrl+Shift+M` (Linux) shows the markdown source of the file. Press it again to go back to the document.
 
 ![The same file in the source view](docs/images/source.png)
+
+### Find and replace
+
+`Cmd/Ctrl+F` opens the find bar. It highlights all matches. `Enter` and `Shift+Enter` go to the next and previous match, and `Esc` closes the bar. `Cmd+Option+F` (macOS) or `Ctrl+H` (Linux) also shows a replace field. One Undo reverses "Replace All".
+
+Find searches the text of the document, also in collapsed sections and in the source of diagrams. It does not search the front matter panel. The source view searches all of the file.
 
 ### Large files
 
@@ -62,9 +68,10 @@ Marky uses `Cmd` on macOS and `Ctrl` on Linux.
 | `Cmd/Ctrl+W` | Close the tab |
 | `Cmd/Ctrl+N` | New window |
 | `Cmd/Ctrl+Shift+M` | Show or hide the markdown source |
+| `Cmd/Ctrl+F` | Find |
 | `Cmd/Ctrl+,` | Open the settings |
 
-Back, forward and tab changes use other keys on Linux:
+Back, forward, tab changes and find and replace use other keys on Linux:
 
 | Action | macOS | Linux |
 |---|---|---|
@@ -72,6 +79,7 @@ Back, forward and tab changes use other keys on Linux:
 | Forward | `Cmd+]` | `Alt+Right` |
 | Previous tab | `Cmd+Option+Left`, `Cmd+Shift+[`, `Ctrl+Shift+Tab` | `Ctrl+PageUp`, `Ctrl+Shift+Tab` |
 | Next tab | `Cmd+Option+Right`, `Cmd+Shift+]`, `Ctrl+Tab` | `Ctrl+PageDown`, `Ctrl+Tab` |
+| Find and replace | `Cmd+Option+F` | `Ctrl+H` |
 
 Back and forward go to the places where you were before: a tab change, an opened file or a jump with the outline adds a place. Places of closed tabs are skipped.
 

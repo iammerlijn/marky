@@ -19,6 +19,7 @@ import type { Markdown } from '../markdown/preserve'
 import { boxDrawing } from './plugins/boxdrawing'
 import { codeblock } from './plugins/codeblock'
 import { collapsible } from './plugins/collapsible'
+import { find } from './plugins/find'
 import { frontmatter } from './plugins/frontmatter'
 import { images } from './plugins/images'
 import { links } from './plugins/links'
@@ -26,6 +27,7 @@ import { outline } from './plugins/outline'
 import { places } from './plugins/places'
 import { placeholder } from './plugins/placeholder'
 import { slash } from './plugins/slash'
+import { tasks } from './plugins/tasks'
 import { withTableSelection } from './plugins/tables'
 
 // Serializer settings that gave the fewest changes in the fidelity test.
@@ -67,9 +69,11 @@ export async function createEditor(root: HTMLElement, text = '', onDocChange = (
     .use(placeholder)
     .use(boxDrawing)
     .use(images)
+    .use(tasks)
     .use(links)
     .use(outline)
     .use(places)
+    .use(find)
     .use(docChange(onDocChange))
     .create()
 }
