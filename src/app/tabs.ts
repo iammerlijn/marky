@@ -28,7 +28,9 @@ export interface Tab {
   state: EditorState
   dirty: boolean
   scroll: number
-  banner: 'changed' | 'conflict' | 'deleted' | 'raw-only' | 'large' | null
+  banner: 'changed' | 'conflict' | 'deleted' | 'raw-only' | 'large' | 'recovered' | null
+  // The edits come from a draft from before an abnormal exit. Auto-save does not write them.
+  recovered: boolean
   // Raw mode: the markdown source that the tab shows instead of the editor. null in the editor.
   rawText: string | null
   // The text when raw mode started. Back to the editor without a change keeps the editor state.
@@ -43,6 +45,13 @@ export interface Tab {
 // The banner of a raw-only tab.
 const rawBanner = (tab: { rawOnly: boolean; large: boolean }) => (tab.rawOnly ? (tab.large ? 'large' : 'raw-only') : null)
 
+// The unsaved text of a tab, kept so that it comes back after an abnormal exit.
+export interface Draft {
+  path: string | null
+  text: string
+  raw: boolean
+}
+
 export type CloseAnswer = 'save' | 'discard' | 'cancel'
 
 interface Scroll {
@@ -56,6 +65,8 @@ export class Tabs {
   private nextId = 1
   private plugins: readonly Plugin[]
   private listeners = new Set<() => void>()
+  // The save in progress for each tab.
+  private saving = new Map<number, Promise<boolean>>()
 
   constructor(
     private view: EditorView,
@@ -141,7 +152,7 @@ export class Tabs {
     await this.backend.watch(path)
     const raw = read.rawOnly ? read.saved : null
     const banner = rawBanner(read)
-    const tab: Tab = { id: this.nextId++, path, ...read, older: [], dirty: false, scroll: 0, banner, rawText: raw, rawStart: raw }
+    const tab: Tab = { id: this.nextId++, path, ...read, older: [], dirty: false, scroll: 0, banner, recovered: false, rawText: raw, rawStart: raw }
     this.tabs.push(tab)
     this.activate(tab.id)
   }
@@ -159,6 +170,7 @@ export class Tabs {
       dirty: false,
       scroll: 0,
       banner: null,
+      recovered: false,
       rawText: null,
       rawStart: null,
       rawOnly: false,
@@ -203,9 +215,56 @@ export class Tabs {
     return this.tabs.filter((tab) => this.output(tab).changed)
   }
 
+  drafts(): Draft[] {
+    return this.dirtyTabs().map((tab) => ({ path: tab.path, text: this.output(tab).text, raw: tab.rawText !== null }))
+  }
+
+  // A draft from before an abnormal exit. The tab of its file, or a new tab when the file cannot
+  // open, shows the draft with a bar. Only a save by the user writes it.
+  async recover(draft: Draft) {
+    const opened = draft.path !== null && (await this.open(draft.path).then(() => true, () => false))
+    if (!opened) this.newTab()
+    const tab = this.active!
+    const source = draft.raw || tab.rawOnly ? null : this.tryLoad(draft.text)
+    if (source) {
+      // The source stays the file on disk: a save keeps the original text of the blocks that
+      // the draft did not change.
+      this.view.updateState(this.stateFor(source))
+    } else {
+      // Raw mode. rawStart is the file, so back to the editor reads the draft.
+      tab.rawText = draft.text
+      tab.rawStart = tab.saved
+    }
+    tab.recovered = true
+    tab.banner = 'recovered'
+    tab.dirty = this.output(tab).changed
+    this.emit()
+  }
+
+  // Auto-save, a short time after an edit. A tab without a file, or with a bar about a change
+  // on disk, waits for a save by the user.
+  async autosave(id: number) {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab || tab.path === null || tab.recovered || tab.banner !== rawBanner(tab)) return
+    await this.save(id)
+  }
+
   // Returns false when the file was not saved. Throws an Error for a disk error.
+  // One save at a time for each tab: two saves with the same version make a false conflict.
   async save(id = this.active?.id): Promise<boolean> {
     if (id === undefined) return true
+    const previous = this.saving.get(id)
+    // Without a save in progress, the save takes the text now.
+    const next = previous ? previous.catch(() => {}).then(() => this.write(id)) : this.write(id)
+    this.saving.set(id, next)
+    try {
+      return await next
+    } finally {
+      if (this.saving.get(id) === next) this.saving.delete(id)
+    }
+  }
+
+  private async write(id: number): Promise<boolean> {
     const tab = this.find(id)
     const result = this.output(tab)
     if (!result.changed) return true
@@ -226,6 +285,7 @@ export class Tabs {
     // An edit during the save is not in the file.
     tab.dirty = this.output(tab).changed
     tab.banner = rawBanner(tab)
+    tab.recovered = false
     this.emit()
     return true
   }
@@ -240,6 +300,8 @@ export class Tabs {
     tab.source = load(this.md, text)
     tab.saved = text
     tab.dirty = this.output(tab).changed
+    tab.recovered = false
+    if (tab.banner === 'recovered') tab.banner = null
     this.emit()
     await this.backend.watch(path)
     return true
