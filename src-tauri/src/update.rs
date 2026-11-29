@@ -1,7 +1,9 @@
 // macOS: at start, look for a newer release (the `latest.json` of the GitHub releases, see
 // tauri.conf.json). When there is one, ask the user, then download and install it. The plugin
 // checks the update with the public key in tauri.conf.json, not with an Apple signature.
-// Marky does not restart: windows can have unsaved changes. The new version opens at the next start.
+// After the install, Marky asks to restart. The restart closes the windows as Cmd+Q does, so each
+// window asks about its unsaved changes (restart() in lib.rs). With "Later", the new version
+// opens at the next start.
 use tauri::AppHandle;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
@@ -42,6 +44,21 @@ async fn check(app: &AppHandle) -> tauri_plugin_updater::Result<()> {
             .kind(MessageDialogKind::Error)
             .blocking_show();
         return Err(error);
+    }
+    let restart = app
+        .dialog()
+        .message(format!(
+            "Marky {} is installed. Restart Marky to use it.",
+            update.version
+        ))
+        .title("Update Marky")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Restart Now".into(),
+            "Later".into(),
+        ))
+        .blocking_show();
+    if restart {
+        crate::restart(app);
     }
     Ok(())
 }

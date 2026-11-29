@@ -155,6 +155,9 @@ async fn open_settings(app: AppHandle) -> Result<(), String> {
 // path, so that each window asks about its unsaved changes. The app ends when the last window
 // closes. Cancel in a window keeps the app open.
 fn quit(app: &AppHandle) {
+    // A quit after a cancelled restart (update.rs) is a normal quit.
+    #[cfg(target_os = "macos")]
+    RESTART.store(false, Ordering::Relaxed);
     let warn = app
         .state::<AppSettings>()
         .settings
@@ -177,6 +180,18 @@ fn quit(app: &AppHandle) {
                 close_all_windows(&handle);
             }
         });
+}
+
+// macOS: true after "Restart Now" (update.rs). When the last window closes, Marky starts again.
+#[cfg(target_os = "macos")]
+static RESTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+// macOS: close each window through its normal close path, as Cmd+Q does, then start again.
+// Cancel in a window keeps the app open.
+#[cfg(target_os = "macos")]
+fn restart(app: &AppHandle) {
+    RESTART.store(true, Ordering::Relaxed);
+    close_all_windows(app);
 }
 
 fn close_all_windows(app: &AppHandle) {
@@ -467,6 +482,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Marky")
         .run(|_app, _event| {
+            // restart() releases the single-instance lock before the new process starts.
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Exit) && RESTART.load(Ordering::Relaxed) {
+                _app.restart();
+            }
             // macOS: "Open With" and a drop on the Dock icon.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
