@@ -337,6 +337,13 @@ describe('auto-save', () => {
     expect(tabs.drafts().map((d) => d.text)).toEqual([text, text.replace('See', 'Look at')])
   })
 
+  test('a large draft comes back in raw mode, and the block map does not read it', async () => {
+    const text = '# A\n\n' + 'a'.repeat(LARGE_TEXT) + '\n'
+    await tabs.recover({ path: '/a.md', text, raw: false })
+    expect(tabs.active!.rawText).toBe(text)
+    expect(reads).not.toContain(text)
+  })
+
   test('two drafts of the same file both come back', async () => {
     await tabs.recover({ path: '/a.md', text: '# A\n\nFirst window.\n', raw: false })
     await tabs.recover({ path: '/a.md', text: '# A\n\nSecond window.\n', raw: false })

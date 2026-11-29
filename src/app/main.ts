@@ -207,7 +207,12 @@ mount(App, {
       view.focus()
     },
     onClose: (id: number) => run(() => tabs.close(id, ask)),
-    onKeepMine: (id: number) => run(() => tabs.keepMine(id)),
+    // Keep mine: the auto-save that the bar stopped writes the edits now.
+    onKeepMine: (id: number) => run(async () => {
+      await tabs.keepMine(id)
+      edited.add(id)
+      scheduleAutosave()
+    }),
     onLoad: (id: number) => run(() => tabs.loadFromDisk(id)),
     onToggleRaw: () => toggleRaw(),
   },

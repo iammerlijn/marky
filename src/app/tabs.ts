@@ -227,7 +227,8 @@ export class Tabs {
     const opened = draft.path !== null && !second && (await this.open(draft.path).then(() => true, () => false))
     if (!opened) this.newTab()
     const tab = this.active!
-    const source = draft.raw || tab.rawOnly ? null : this.tryLoad(draft.text)
+    // A large draft is not parsed, as a large file is not: it comes back in raw mode.
+    const source = draft.raw || tab.rawOnly || draft.text.length > LARGE_TEXT ? null : this.tryLoad(draft.text)
     if (source) {
       // The draft is the source: a save writes it exactly, also its hidden blocks. The draft
       // already has the original text of the blocks that were not edited.
