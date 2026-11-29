@@ -24,7 +24,8 @@ Open a file, edit it, close it. There are no folders, no vaults and no setup.
 - **Front matter** shows as a properties panel above the document. You can edit the fields.
 - **Markdown shortcuts while you type.** `# ` makes a heading, `- [ ] ` makes a task, and `/` opens a menu to insert a table, a diagram, a collapsible section, a code block or an image.
 - **Tabs.** Keep several files open in one window. A dot shows unsaved edits. Marky starts on the welcome screen with your recent files. `Cmd/Ctrl+N` opens a new window with a new file.
-- **Changes on disk.** When another app changes an open file, Marky reloads it. If you have unsaved edits, Marky asks which version to keep.
+- **Changes on disk.** When another app changes an open file, Marky reloads it. If you have unsaved edits, Marky asks which version to keep. Auto-save stops until you click **Keep mine** or **Load from disk**.
+- **Auto-save.** Marky saves your edits to the file a moment after you stop typing, so `Cmd/Ctrl+S` is rarely necessary. Marky does not auto-save a new untitled tab and does not choose a file name for you: save it one time. After an abnormal exit, Marky recovers the unsaved edits. Marky does not auto-save a recovered draft over its file: save it to keep it.
 - **Light and dark mode** follow the system setting. To use one theme always, choose Light or Dark in the settings (`Cmd+,` on macOS, `Ctrl+,` on Linux).
 - **Small and fast.** The Flatpak download is about 6 MB.
 

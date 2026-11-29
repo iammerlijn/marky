@@ -43,6 +43,7 @@
     conflict: 'This file changed on disk. Marky did not save.',
     deleted: 'This file was deleted or renamed on disk.',
     'raw-only': 'Marky cannot show this file as a document, so it shows the markdown source. A save writes the source exactly.',
+    recovered: 'Marky recovered these unsaved edits after an abnormal exit. Save to keep them.',
     large: 'This file is large, so Marky shows the markdown source. As a document, it can take some seconds to open.',
   }
 </script>

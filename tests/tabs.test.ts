@@ -225,6 +225,160 @@ describe('tabs', () => {
     await tabs.save()
     expect(backend.files.get('/a.md')!.text).toBe('# One A\n\nTwo Text of A.\n')
   })
+
+  test('two saves at the same time: the second waits, and there is no conflict', async () => {
+    await tabs.open('/a.md')
+    type('first ')
+    const first = tabs.save()
+    type('second ')
+    const second = tabs.save()
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(tab('/a.md').banner).toBeNull()
+    expect(backend.files.get('/a.md')!.text).toContain('second first')
+  })
+})
+
+describe('auto-save', () => {
+  test('writes the edits of a tab, also when it is not active', async () => {
+    await tabs.open('/a.md')
+    type('Edit A ')
+    await tabs.open('/b.md')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.saves).toEqual(['/a.md'])
+    expect(backend.files.get('/a.md')!.text).toContain('Edit A')
+  })
+
+  test('does not ask for a file name for a new tab', async () => {
+    tabs.newTab()
+    type('x')
+    chosenPath = '/new.md'
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.creates).toEqual([])
+  })
+
+  test('does not write over a change on disk', async () => {
+    await tabs.open('/a.md')
+    type('Mine ')
+    backend.write('/a.md', '# A\n\nTheirs.\n')
+    await tabs.changed('/a.md', backend.files.get('/a.md')!.version.toString())
+    expect(tab('/a.md').banner).toBe('changed')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toBe('# A\n\nTheirs.\n')
+  })
+
+  test('writes again after Keep mine', async () => {
+    await tabs.open('/a.md')
+    type('Mine ')
+    backend.write('/a.md', '# A\n\nTheirs.\n')
+    await tabs.changed('/a.md', backend.files.get('/a.md')!.version.toString())
+    await tabs.keepMine(tab('/a.md').id)
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toContain('Mine')
+  })
+
+  test('drafts lists the unsaved text of each tab', async () => {
+    await tabs.open('/a.md')
+    type('Edit ')
+    await tabs.open('/b.md')
+    tabs.newTab()
+    type('New')
+    expect(tabs.drafts()).toEqual([
+      { path: '/a.md', text: '# Edit A\n\nText of A.\n', raw: false },
+      { path: null, text: 'New\n', raw: false },
+    ])
+  })
+
+  test('a recovered draft shows the bar, and auto-save does not write it', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRecovered.\n', raw: false })
+    expect(tabs.active!.path).toBe('/a.md')
+    expect(tabs.active!.banner).toBe('recovered')
+    expect(docText()).toContain('Recovered.')
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.saves).toEqual([])
+    await tabs.keepMine(tabs.active!.id)
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.saves).toEqual([])
+  })
+
+  test('a save of a recovered draft writes the draft exactly, and auto-save works again', async () => {
+    backend.write('/a.md', '#   A\n\nText of A.\n')
+    await tabs.recover({ path: '/a.md', text: '#   A\n\nRecovered.\n', raw: false })
+    expect(await tabs.save()).toBe(true)
+    expect(backend.files.get('/a.md')!.text).toBe('#   A\n\nRecovered.\n')
+    expect(tabs.active!.banner).toBeNull()
+    type('x')
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.saves).toEqual(['/a.md', '/a.md'])
+  })
+
+  test('a draft of a file that cannot open comes back in a new tab', async () => {
+    await tabs.recover({ path: '/gone.md', text: 'Lost text\n', raw: false })
+    expect(tabs.active!.path).toBeNull()
+    expect(docText()).toContain('Lost text')
+    expect(tabs.active!.dirty).toBe(true)
+    chosenPath = '/kept.md'
+    expect(await tabs.save()).toBe(true)
+    expect(tabs.active!.banner).toBeNull()
+    expect(tabs.active!.recovered).toBe(false)
+  })
+
+  test('a raw draft comes back in raw mode', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRaw edit.\n', raw: true })
+    expect(tabs.active!.rawText).toBe('# A\n\nRaw edit.\n')
+    tabs.leaveRaw()
+    expect(docText()).toContain('Raw edit.')
+  })
+
+  test('a recovered draft keeps its hidden text, also in a new tab', async () => {
+    const text = '# A\n\nSee [x].\n\n[x]: https://example.com\n'
+    await tabs.recover({ path: '/a.md', text, raw: false })
+    await tabs.recover({ path: '/a.md', text: text.replace('See', 'Look at'), raw: false })
+    expect(tabs.drafts().map((d) => d.text)).toEqual([text, text.replace('See', 'Look at')])
+  })
+
+  test('a large draft comes back in raw mode, and the block map does not read it', async () => {
+    const text = '# A\n\n' + 'a'.repeat(LARGE_TEXT) + '\n'
+    await tabs.recover({ path: '/a.md', text, raw: false })
+    expect(tabs.active!.rawText).toBe(text)
+    expect(reads).not.toContain(text)
+  })
+
+  test('two drafts of the same file both come back', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nFirst window.\n', raw: false })
+    await tabs.recover({ path: '/a.md', text: '# A\n\nSecond window.\n', raw: false })
+    expect(tabs.tabs.map((t) => t.path)).toEqual(['/a.md', null])
+    expect(docText()).toContain('Second window.')
+    tabs.activate(tab('/a.md').id)
+    expect(docText()).toContain('First window.')
+  })
+
+  test('Load from disk replaces a recovered draft, and auto-save works again', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRecovered.\n', raw: false })
+    await tabs.changed('/a.md', backend.write('/a.md', '# A\n\nTheirs.\n'))
+    await tabs.loadFromDisk(tab('/a.md').id)
+    type('x')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toBe('# xA\n\nTheirs.\n')
+  })
+
+  test('a raw-only file auto-saves after Keep mine', async () => {
+    backend.write('/broken.md', '# Broken\n\nBREAK_THE_BLOCK_MAP\n')
+    await tabs.open('/broken.md')
+    tabs.setRawText('mine\nBREAK_THE_BLOCK_MAP\n')
+    await tabs.changed('/broken.md', backend.write('/broken.md', 'theirs\n'))
+    await tabs.keepMine(tab('/broken.md').id)
+    await tabs.autosave(tab('/broken.md').id)
+    expect(backend.files.get('/broken.md')!.text).toBe('mine\nBREAK_THE_BLOCK_MAP\n')
+  })
+
+  test('a closed tab is skipped', async () => {
+    await tabs.open('/a.md')
+    const id = tab('/a.md').id
+    await tabs.close(id, cancel)
+    await tabs.autosave(id)
+    expect(backend.saves).toEqual([])
+  })
 })
 
 describe('close', () => {

@@ -36,7 +36,7 @@ import { History } from './history'
 import { listenForShortcuts, modLabel, type Action } from './keys'
 import type { RawEditor } from './raw'
 import { addRecent, recentFiles, removeRecent } from './recent'
-import { Tabs, type CloseAnswer, type Tab } from './tabs'
+import { Tabs, type CloseAnswer, type Draft, type Tab } from './tabs'
 import { followTheme } from './theme'
 
 // For dev/measure-app.sh (see bench_mark at the end of this file).
@@ -61,9 +61,33 @@ const editorRoot = document.getElementById('editor')!
 // Not a check at each frame: a frame loop makes WebKit draw at each display refresh, and costs
 // CPU time when nothing changes.
 let timer: ReturnType<typeof setTimeout> | undefined
+// Auto-save writes the edited tabs one second after the last edit. The editor calls checkDirty
+// one time before tabs exists.
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+const edited = new Set<number>()
+let ready = false
+// While a close question waits for an answer, auto-save waits too: after "Don't Save", the file
+// must not have the edits.
+let asking = false
+const scheduleAutosave = () => {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    if (asking) return
+    for (const id of edited) void run(() => tabs.autosave(id))
+    edited.clear()
+  }, 1000)
+}
+// The drafts are written at most one second after an edit, also while the user types.
+let draftTimer: ReturnType<typeof setTimeout> | undefined
 const checkDirty = () => {
   clearTimeout(timer)
   timer = setTimeout(() => tabs.refreshDirty(), 250)
+  if (ready && tabs.active) edited.add(tabs.active.id)
+  scheduleAutosave()
+  draftTimer ??= setTimeout(() => {
+    draftTimer = undefined
+    writeDrafts()
+  }, 1000)
 }
 const editor = await createEditor(editorRoot, '', checkDirty)
 const view = editor.ctx.get(editorViewCtx)
@@ -83,6 +107,37 @@ const tabs = new Tabs(
   { get: () => window.scrollY, set: (top) => window.scrollTo(0, top) },
   saveFileDialog,
 )
+ready = true
+
+// Drafts: the unsaved text of the tabs of each window, so that it comes back after an abnormal
+// exit. A normal close removes them. At the start, the first window recovers the drafts of all
+// windows. Until then, no window writes drafts.
+const DRAFTS = 'marky.drafts.'
+const draftsKey = DRAFTS + appWindow.label
+const draftKeys: string[] = []
+if (isFirstWindow) try {
+  for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)!.startsWith(DRAFTS)) draftKeys.push(localStorage.key(i)!)
+} catch {
+  // No storage: no drafts.
+}
+let writeDraftsOn = !isFirstWindow
+function writeDrafts() {
+  if (!writeDraftsOn) return
+  try {
+    const drafts = tabs.drafts()
+    if (drafts.length > 0) localStorage.setItem(draftsKey, JSON.stringify(drafts))
+    else localStorage.removeItem(draftsKey)
+  } catch {
+    // Without storage, or with a draft too large for it, there is no recovery.
+  }
+}
+function clearDrafts() {
+  try {
+    localStorage.removeItem(draftsKey)
+  } catch {
+    // No storage.
+  }
+}
 
 const name = (tab: Tab) => (tab.path === null ? 'Untitled' : tab.path.split('/').pop()!)
 
@@ -94,11 +149,19 @@ async function run(task: () => Promise<unknown>) {
   }
 }
 
+// A close question. Auto-save waits for the answer, and starts again after it.
+async function closeQuestion(text: string) {
+  asking = true
+  try {
+    return await message(text, { kind: 'warning', buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' } })
+  } finally {
+    asking = false
+    scheduleAutosave()
+  }
+}
+
 async function ask(tab: Tab): Promise<CloseAnswer> {
-  const answer = await message(`Save the changes to ${name(tab)}?`, {
-    kind: 'warning',
-    buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' },
-  })
+  const answer = await closeQuestion(`Save the changes to ${name(tab)}?`)
   return answer === 'Save' ? 'save' : answer === "Don't Save" ? 'discard' : 'cancel'
 }
 
@@ -144,7 +207,12 @@ mount(App, {
       view.focus()
     },
     onClose: (id: number) => run(() => tabs.close(id, ask)),
-    onKeepMine: (id: number) => run(() => tabs.keepMine(id)),
+    // Keep mine: the auto-save that the bar stopped writes the edits now.
+    onKeepMine: (id: number) => run(async () => {
+      await tabs.keepMine(id)
+      edited.add(id)
+      scheduleAutosave()
+    }),
     onLoad: (id: number) => run(() => tabs.loadFromDisk(id)),
     onToggleRaw: () => toggleRaw(),
   },
@@ -192,6 +260,7 @@ function update() {
   editorRoot.hidden = !active || inRaw
   rawRoot.hidden = !inRaw
   void appWindow.setTitle(active ? `${active.dirty ? '• ' : ''}${name(active)} — Marky` : 'Marky')
+  writeDrafts()
 }
 tabs.subscribe(update)
 editorRoot.hidden = true
@@ -318,10 +387,10 @@ await listen<Action>('menu', ({ payload }) => perform(payload))
 
 await appWindow.onCloseRequested(async (event) => {
   const dirty = tabs.dirtyTabs()
-  if (dirty.length === 0) return
+  if (dirty.length === 0) return clearDrafts()
   event.preventDefault()
   const question = dirty.length === 1 ? `Save the changes to ${name(dirty[0])}?` : `Save the changes to ${dirty.length} files?`
-  const answer = await message(question, { kind: 'warning', buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' } })
+  const answer = await closeQuestion(question)
   if (answer === 'Cancel') return
   if (answer === 'Save') {
     for (const tab of dirty) {
@@ -330,6 +399,7 @@ await appWindow.onCloseRequested(async (event) => {
       if (!saved) return
     }
   }
+  clearDrafts()
   await appWindow.destroy()
 })
 
@@ -338,6 +408,24 @@ await onDroppedFiles((paths) => void openPaths(paths))
 
 await onFileChanged((path, version) => void run(() => tabs.changed(path, version)))
 await fonts.catch(() => {})
+
+// Recover the drafts from before an abnormal exit.
+if (isFirstWindow) try {
+  for (const key of draftKeys) {
+    for (const draft of JSON.parse(localStorage.getItem(key) ?? '[]') as Draft[]) await tabs.recover(draft).catch(() => {})
+  }
+} catch {
+  // No drafts.
+} finally {
+  // The recovered drafts are now in the drafts of this window.
+  writeDraftsOn = true
+  writeDrafts()
+  try {
+    for (const key of draftKeys) if (key !== draftsKey) localStorage.removeItem(key)
+  } catch {
+    // No storage.
+  }
+}
 
 await onOpenFiles(openPaths, isFirstWindow)
 if (!isFirstWindow) tabs.newTab()
