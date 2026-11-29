@@ -220,9 +220,11 @@ export class Tabs {
   }
 
   // A draft from before an abnormal exit. The tab of its file, or a new tab when the file cannot
-  // open, shows the draft with a bar. Only a save by the user writes it.
+  // open, shows the draft with a bar. Only a save by the user writes it. A second draft of the
+  // same file (from another window) goes in a new tab, so that both drafts stay.
   async recover(draft: Draft) {
-    const opened = draft.path !== null && (await this.open(draft.path).then(() => true, () => false))
+    const second = this.tabs.some((t) => t.path === draft.path && t.recovered)
+    const opened = draft.path !== null && !second && (await this.open(draft.path).then(() => true, () => false))
     if (!opened) this.newTab()
     const tab = this.active!
     const source = draft.raw || tab.rawOnly ? null : this.tryLoad(draft.text)
@@ -245,7 +247,8 @@ export class Tabs {
   // on disk, waits for a save by the user.
   async autosave(id: number) {
     const tab = this.tabs.find((t) => t.id === id)
-    if (!tab || tab.path === null || tab.recovered || tab.banner !== rawBanner(tab)) return
+    if (!tab || tab.path === null || tab.recovered) return
+    if (tab.banner === 'changed' || tab.banner === 'conflict' || tab.banner === 'deleted') return
     await this.save(id)
   }
 
@@ -364,7 +367,8 @@ export class Tabs {
     // Keep only some older sources: an undo past them saves with the source of the new file.
     if (!tab.rawOnly) tab.older = [tab.source, ...tab.older].slice(0, 10)
     if (!keepHistory && !keepState) tab.older = []
-    Object.assign(tab, { source, saved, version, rawOnly, large, dirty: false, banner: rawBanner({ rawOnly, large }) })
+    // The file replaces a recovered draft too.
+    Object.assign(tab, { source, saved, version, rawOnly, large, dirty: false, recovered: false, banner: rawBanner({ rawOnly, large }) })
     if (tab.rawText !== null || rawOnly) tab.rawText = tab.rawStart = saved
     if (keepState) {
       this.emit()

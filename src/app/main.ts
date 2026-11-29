@@ -61,15 +61,27 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 const edited = new Set<number>()
 let ready = false
+// While a close question waits for an answer, auto-save waits too: after "Don't Save", the file
+// must not have the edits.
+let asking = false
+const scheduleAutosave = () => {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    if (asking) return
+    for (const id of edited) void run(() => tabs.autosave(id))
+    edited.clear()
+  }, 1000)
+}
+// The drafts are written at most one second after an edit, also while the user types.
+let draftTimer: ReturnType<typeof setTimeout> | undefined
 const checkDirty = () => {
   clearTimeout(timer)
   timer = setTimeout(() => tabs.refreshDirty(), 250)
   if (ready && tabs.active) edited.add(tabs.active.id)
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    const ids = [...edited]
-    edited.clear()
-    void Promise.all(ids.map((id) => run(() => tabs.autosave(id)))).then(writeDrafts)
+  scheduleAutosave()
+  draftTimer ??= setTimeout(() => {
+    draftTimer = undefined
+    writeDrafts()
   }, 1000)
 }
 const editor = await createEditor(editorRoot, '', checkDirty)
@@ -132,11 +144,19 @@ async function run(task: () => Promise<unknown>) {
   }
 }
 
+// A close question. Auto-save waits for the answer, and starts again after it.
+async function closeQuestion(text: string) {
+  asking = true
+  try {
+    return await message(text, { kind: 'warning', buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' } })
+  } finally {
+    asking = false
+    scheduleAutosave()
+  }
+}
+
 async function ask(tab: Tab): Promise<CloseAnswer> {
-  const answer = await message(`Save the changes to ${name(tab)}?`, {
-    kind: 'warning',
-    buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' },
-  })
+  const answer = await closeQuestion(`Save the changes to ${name(tab)}?`)
   return answer === 'Save' ? 'save' : answer === "Don't Save" ? 'discard' : 'cancel'
 }
 
@@ -347,7 +367,7 @@ await appWindow.onCloseRequested(async (event) => {
   if (dirty.length === 0) return clearDrafts()
   event.preventDefault()
   const question = dirty.length === 1 ? `Save the changes to ${name(dirty[0])}?` : `Save the changes to ${dirty.length} files?`
-  const answer = await message(question, { kind: 'warning', buttons: { yes: 'Save', no: "Don't Save", cancel: 'Cancel' } })
+  const answer = await closeQuestion(question)
   if (answer === 'Cancel') return
   if (answer === 'Save') {
     for (const tab of dirty) {

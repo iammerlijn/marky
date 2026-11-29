@@ -330,6 +330,34 @@ describe('auto-save', () => {
     expect(docText()).toContain('Raw edit.')
   })
 
+  test('two drafts of the same file both come back', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nFirst window.\n', raw: false })
+    await tabs.recover({ path: '/a.md', text: '# A\n\nSecond window.\n', raw: false })
+    expect(tabs.tabs.map((t) => t.path)).toEqual(['/a.md', null])
+    expect(docText()).toContain('Second window.')
+    tabs.activate(tab('/a.md').id)
+    expect(docText()).toContain('First window.')
+  })
+
+  test('Load from disk replaces a recovered draft, and auto-save works again', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRecovered.\n', raw: false })
+    await tabs.changed('/a.md', backend.write('/a.md', '# A\n\nTheirs.\n'))
+    await tabs.loadFromDisk(tab('/a.md').id)
+    type('x')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toBe('# xA\n\nTheirs.\n')
+  })
+
+  test('a raw-only file auto-saves after Keep mine', async () => {
+    backend.write('/broken.md', '# Broken\n\nBREAK_THE_BLOCK_MAP\n')
+    await tabs.open('/broken.md')
+    tabs.setRawText('mine\nBREAK_THE_BLOCK_MAP\n')
+    await tabs.changed('/broken.md', backend.write('/broken.md', 'theirs\n'))
+    await tabs.keepMine(tab('/broken.md').id)
+    await tabs.autosave(tab('/broken.md').id)
+    expect(backend.files.get('/broken.md')!.text).toBe('mine\nBREAK_THE_BLOCK_MAP\n')
+  })
+
   test('a closed tab is skipped', async () => {
     await tabs.open('/a.md')
     const id = tab('/a.md').id
