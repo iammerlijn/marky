@@ -61,7 +61,7 @@ export class RawEditor {
     ]
   }
 
-  // Find and replace with @codemirror/search, for the find bar (src/app/FindBar.svelte).
+  // Find and replace with @codemirror/search, for the find bar (src/app/findbar.ts).
   readonly finder: Finder = {
     search: (query) => {
       if (!query?.text) {

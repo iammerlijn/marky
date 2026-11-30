@@ -1,0 +1,160 @@
+/* The settings window (src/app/settingsview.ts). */
+/* Native controls follow the theme. */
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.5;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 24px 24px;
+}
+.settings h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.settings p {
+  margin: 0;
+}
+
+/* A setting: the label and a note on the left, the control on the right. */
+.settings .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.settings .label {
+  display: block;
+  font-weight: 600;
+}
+.settings .note {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+/* Drawn here: the checkbox of macOS has a fixed small size. */
+.settings .row input {
+  appearance: none;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 5px;
+  cursor: pointer;
+  transition:
+    background 200ms ease,
+    border-color 200ms ease;
+}
+.settings .row input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.settings .row input:checked::after {
+  content: '';
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.settings .row input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The theme control: a track with the three themes, the chosen theme raised. */
+.settings .segmented {
+  --track: var(--code-bg);
+  --raised: var(--bg);
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--track);
+}
+/* Dark: the track is darker than the page and the chosen theme lighter. Keep the two blocks
+   the same, as in src/styles/tokens.css. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .settings .segmented {
+    --track: color-mix(in srgb, var(--bg), black 35%);
+    --raised: var(--code-bg);
+  }
+}
+:root[data-theme='dark'] .settings .segmented {
+  --track: color-mix(in srgb, var(--bg), black 35%);
+  --raised: var(--code-bg);
+}
+.settings .segmented button {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: 400 13px/1 var(--font-text);
+  cursor: pointer;
+  transition:
+    background 200ms ease,
+    color 200ms ease;
+}
+.settings .segmented button:hover {
+  color: var(--text);
+}
+.settings .segmented button[aria-checked='true'] {
+  border-color: var(--border);
+  background: var(--raised);
+  color: var(--text);
+}
+.settings .segmented button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings .about {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.settings .about .name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.settings .about .name span {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+/* Marky has no browser opener: select the address to copy it. */
+.settings .link {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
