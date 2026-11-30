@@ -51,6 +51,12 @@ STARTS=()
 for _ in 1 2 3 4 5; do
   start "$WORK/file1.md"
   stop
+  # A start that did not open the file in 20 s is a broken measurement, not a slow one.
+  if [ -z "$MS" ]; then
+    echo "The app did not open the file in 20 s. The log:" >&2
+    cat "$WORK/log" >&2
+    exit 1
+  fi
   echo "$MS  (script $(mark script), editor $(mark editor), opened before paint $(mark opened))"
   STARTS+=("$MS")
 done

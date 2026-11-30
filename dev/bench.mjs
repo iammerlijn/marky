@@ -6,21 +6,9 @@ import { webkit } from '@playwright/test'
 import { execFileSync, spawn } from 'node:child_process'
 
 const RUNS = 3
-let server
-let base = process.env.BENCH_URL
-if (!base) {
-  base = 'http://127.0.0.1:5174'
-  server = spawn('npx', ['vite', 'preview', '--config', 'dev/vite.bench.config.ts'], { stdio: 'ignore' })
-  for (let i = 0; ; i++) {
-    if (await fetch(base).then(() => true, () => false)) break
-    if (i === 100) throw new Error('vite preview did not start')
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-}
-
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
-const browser = await webkit.launch()
-async function bench(lines) {
+
+async function bench(browser, base, lines) {
   const runs = []
   for (let run = 1; run <= RUNS; run++) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 800 } })
@@ -34,9 +22,23 @@ async function bench(lines) {
   return (key) => median(runs.map((r) => r[key]))
 }
 
+// Also after an error: stop the preview server and the browser, so that port 5174 is free again.
+let server
+let browser
 try {
-  const small = await bench(1000)
-  const large = await bench(5000)
+  let base = process.env.BENCH_URL
+  if (!base) {
+    base = 'http://127.0.0.1:5174'
+    server = spawn('npx', ['vite', 'preview', '--config', 'dev/vite.bench.config.ts'], { stdio: 'ignore' })
+    for (let i = 0; ; i++) {
+      if (await fetch(base).then(() => true, () => false)) break
+      if (i === 100) throw new Error('vite preview did not start')
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+  }
+  browser = await webkit.launch()
+  const small = await bench(browser, base, 1000)
+  const large = await bench(browser, base, 5000)
   const results = {
     open1000Ms: small('openToFirstPaintMs'),
     open5000Ms: large('openToFirstPaintMs'),
@@ -46,6 +48,6 @@ try {
   }
   execFileSync('node', ['dev/bench-report.mjs', 'Frontend (WebKit)', JSON.stringify(results)], { stdio: 'inherit' })
 } finally {
-  await browser.close()
+  await browser?.close()
   server?.kill()
 }
