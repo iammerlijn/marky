@@ -115,6 +115,27 @@ jobs:
           name: visual-differences
           path: test-results
 
+  # Frontend speed in WebKit (dev/bench.mjs). A value above its limit (dev/bench-limits.mjs) gives a
+  # warning and a mark in the job summary, but the job does not fail: the runners do not always run
+  # at the same speed.
+  bench:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.65.1-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci
+      - run: npx vite build --config dev/vite.bench.config.ts
+      - run: node dev/bench.mjs
+        env:
+          HOME: /root
+
   e2e:
     # App tests in a real window (tests/e2e). tauri-driver needs WebKitWebDriver: Linux only.
     runs-on: ubuntu-latest
@@ -176,7 +197,7 @@ jobs:
         run: |
           mkdir -p ~/apt-archives/partial
           sudo apt-get update
-          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y -o Dir::Cache::Archives="$HOME/apt-archives" libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus
           sudo chown -R "$USER" ~/apt-archives
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -189,6 +210,10 @@ jobs:
           restore-keys: npm-${{ runner.os }}-
       - run: npm ci
       - run: npx tauri build --bundles ${{ matrix.bundles }}
+      # Cold start and memory of the release app (dev/measure-app.sh). It only reports, as the
+      # bench job does. The single-instance plugin needs a D-Bus session.
+      - if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run --auto-servernum dev/measure-app.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marky-${{ matrix.bundles }}
