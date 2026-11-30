@@ -8,11 +8,12 @@ import '../src/styles/tokens.css'
 import '../src/styles/document.css'
 import '../src/styles/outline.css'
 import '../src/styles/find.css'
+import '../src/styles/chrome.css'
+import '../src/styles/find-bar.css'
 import { editorViewCtx } from '@milkdown/kit/core'
-import { mount } from 'svelte'
-import App from '../src/app/App.svelte'
-import FindBar from '../src/app/FindBar.svelte'
 import type { Backend } from '../src/app/backend'
+import { mountChrome } from '../src/app/chrome'
+import { FindBar } from '../src/app/findbar'
 import { modLabel } from '../src/app/keys'
 import { RawEditor } from '../src/app/raw'
 import { Tabs } from '../src/app/tabs'
@@ -57,35 +58,29 @@ tabs.subscribe(() => {
   rawRoot.hidden = !inRaw
 })
 editorRoot.hidden = true
-mount(App, {
-  target: document.getElementById('chrome')!,
-  props: {
-    tabs,
-    mod: modLabel(),
-    home: '/home/user',
-    recent: () => {
-      const day = 86_400_000
-      return [
-        { path: '/home/user/notes/release-plan.md', at: Date.now() },
-        { path: '/home/user/code/marky/README.md', at: Date.now() - day },
-        { path: '/home/user/notes/tables.md', at: new Date(2026, 10, 12).getTime() },
-      ]
-    },
-    onOpen: () => {},
-    onOpenRecent: (path: string) => void tabs.open(path),
-    onNew: () => tabs.newTab(),
-    onClose: (id: number) => tabs.close(id, async () => 'discard'),
-    onKeepMine: (id: number) => tabs.keepMine(id),
-    onLoad: (id: number) => tabs.loadFromDisk(id),
-    onToggleRaw: () => (tabs.active?.rawText === null ? tabs.enterRaw() : tabs.leaveRaw()),
+mountChrome(document.getElementById('chrome')!, {
+  tabs,
+  mod: modLabel(),
+  home: '/home/user',
+  recent: () => {
+    const day = 86_400_000
+    return [
+      { path: '/home/user/notes/release-plan.md', at: Date.now() },
+      { path: '/home/user/code/marky/README.md', at: Date.now() - day },
+      { path: '/home/user/notes/tables.md', at: new Date(2026, 10, 12).getTime() },
+    ]
   },
+  onOpen: () => {},
+  onOpenRecent: (path: string) => void tabs.open(path),
+  onNew: () => tabs.newTab(),
+  onClose: (id: number) => tabs.close(id, async () => 'discard'),
+  onKeepMine: (id: number) => tabs.keepMine(id),
+  onLoad: (id: number) => tabs.loadFromDisk(id),
+  onToggleRaw: () => (tabs.active?.rawText === null ? tabs.enterRaw() : tabs.leaveRaw()),
 })
 
 const documentView = documentFinder(view)
-const findBar = mount(FindBar, {
-  target: document.getElementById('chrome')!,
-  props: { finder: () => (!tabs.active ? null : tabs.active.rawText === null ? documentView : raw.finder), onClose: () => {} },
-})
+const findBar = new FindBar(document.getElementById('chrome')!, { finder: () => (!tabs.active ? null : tabs.active.rawText === null ? documentView : raw.finder), onClose: () => {} })
 document.addEventListener(FIND_EVENT, () => findBar.update())
 
 // ?state=tabs (default) | banner | empty | raw | find | find-raw

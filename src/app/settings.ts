@@ -2,29 +2,26 @@
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/600.css'
 import '../styles/tokens.css'
+import '../styles/settings.css'
 import { invoke } from '@tauri-apps/api/core'
 import { LogicalSize } from '@tauri-apps/api/dpi'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message } from '@tauri-apps/plugin-dialog'
-import { mount } from 'svelte'
-import { getAbout, getSettings, onSettingsChanged, setSettings, type Settings as AppSettings } from './backend'
+import { getAbout, getSettings, onSettingsChanged, setSettings, type Settings } from './backend'
 import { isMac, shortcut } from './keys'
-import Settings from './Settings.svelte'
+import { mountSettings } from './settingsview'
 import { followTheme } from './theme'
 
 const settings = await followTheme(getSettings, onSettingsChanged)
-mount(Settings, {
-  target: document.body,
-  props: {
-    initial: settings,
-    showQuit: isMac,
-    about: isMac ? null : await getAbout(),
-    save: (changed: AppSettings) =>
-      setSettings(changed).catch(async (error) => {
-        await message(`Marky could not save the settings.\n\n${error}`, { kind: 'error' })
-        throw error
-      }),
-  },
+mountSettings(document.body, {
+  initial: settings,
+  showQuit: isMac,
+  about: isMac ? null : await getAbout(),
+  save: (changed: Settings) =>
+    setSettings(changed).catch(async (error) => {
+      await message(`Marky could not save the settings.\n\n${error}`, { kind: 'error' })
+      throw error
+    }),
 })
 
 // Linux: Ctrl+W closes the window and Ctrl+Q quits. On macOS the menu bar handles them.

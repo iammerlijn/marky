@@ -8,19 +8,18 @@ import '../styles/document.css'
 import '../styles/outline.css'
 import '../styles/find.css'
 import '../styles/links.css'
+import '../styles/chrome.css'
+import '../styles/find-bar.css'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { homeDir } from '@tauri-apps/api/path'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message } from '@tauri-apps/plugin-dialog'
-import { mount } from 'svelte'
 import { FIND_EVENT, documentFinder } from '../editor/plugins/find'
 import { JUMP_EVENT } from '../editor/plugins/outline'
 import { anchor, release, restore, type Anchor } from '../editor/plugins/places'
 import { createEditor, markdownOf } from '../editor/setup'
-import App from './App.svelte'
-import FindBar from './FindBar.svelte'
 import {
   getSettings,
   isNotGranted,
@@ -32,6 +31,8 @@ import {
   saveFileDialog,
   tauriBackend,
 } from './backend'
+import { mountChrome } from './chrome'
+import { FindBar } from './findbar'
 import { History } from './history'
 import { listenForShortcuts, modLabel, type Action } from './keys'
 import type { RawEditor } from './raw'
@@ -193,29 +194,26 @@ async function chooseFile() {
 }
 
 const home = await homeDir().catch(() => null)
-mount(App, {
-  target: document.getElementById('chrome')!,
-  props: {
-    tabs,
-    mod: modLabel(),
-    home,
-    recent: recentFiles,
-    onOpen: chooseFile,
-    onOpenRecent: (path: string) => void openRecent(path),
-    onNew: () => {
-      tabs.newTab()
-      view.focus()
-    },
-    onClose: (id: number) => run(() => tabs.close(id, ask)),
-    // Keep mine: the auto-save that the bar stopped writes the edits now.
-    onKeepMine: (id: number) => run(async () => {
-      await tabs.keepMine(id)
-      edited.add(id)
-      scheduleAutosave()
-    }),
-    onLoad: (id: number) => run(() => tabs.loadFromDisk(id)),
-    onToggleRaw: () => toggleRaw(),
+mountChrome(document.getElementById('chrome')!, {
+  tabs,
+  mod: modLabel(),
+  home,
+  recent: recentFiles,
+  onOpen: chooseFile,
+  onOpenRecent: (path: string) => void openRecent(path),
+  onNew: () => {
+    tabs.newTab()
+    view.focus()
   },
+  onClose: (id: number) => run(() => tabs.close(id, ask)),
+  // Keep mine: the auto-save that the bar stopped writes the edits now.
+  onKeepMine: (id: number) => run(async () => {
+    await tabs.keepMine(id)
+    edited.add(id)
+    scheduleAutosave()
+  }),
+  onLoad: (id: number) => run(() => tabs.loadFromDisk(id)),
+  onToggleRaw: () => toggleRaw(),
 })
 
 // Raw mode: the source editor replaces the editor for a tab. CodeMirror is not in the main
@@ -341,12 +339,9 @@ const isOpen = (id: number) => tabs.tabs.some((t) => t.id === id)
 // The find bar searches the view of the active tab. A new tab, or a change between the document
 // and the source view, searches again.
 const documentView = documentFinder(view)
-const findBar = mount(FindBar, {
-  target: chrome,
-  props: {
-    finder: () => (!tabs.active ? null : tabs.active.rawText === null ? documentView : (raw?.finder ?? null)),
-    onClose: focusActive,
-  },
+const findBar = new FindBar(chrome, {
+  finder: () => (!tabs.active ? null : tabs.active.rawText === null ? documentView : (raw?.finder ?? null)),
+  onClose: focusActive,
 })
 let searched = ''
 tabs.subscribe(() => {
