@@ -11,6 +11,7 @@
     "build": "vite build",
     "tauri": "tauri",
     "test:visual": "tests/visual/run.sh",
+    "bench": "dev/bench.sh",
     "test:e2e": "wdio run tests/e2e/wdio.conf.ts"
   },
   "dependencies": {
