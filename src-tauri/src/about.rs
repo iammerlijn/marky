@@ -1,5 +1,5 @@
 // The information of "About Marky": the macOS About panel (menu.rs) and, on Linux, the About
-// section of the settings window (src/app/Settings.svelte).
+// section of the settings window (src/app/settingsview.ts).
 use serde::Serialize;
 
 pub const COPYRIGHT: &str = "Copyright © 2026 iammerlijn";

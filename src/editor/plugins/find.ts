@@ -18,7 +18,7 @@ export interface Query {
   wholeWord: boolean
 }
 
-// What the find bar (src/app/FindBar.svelte) uses: the document view and the source view
+// What the find bar (src/app/findbar.ts) uses: the document view and the source view
 // (src/app/raw.ts) each give one.
 export interface Finder {
   // Highlight the matches, or none for null.

@@ -114,7 +114,7 @@ To update, download the new file and install it again.
 
 ## Build from source
 
-Marky is a [Tauri 2](https://tauri.app) app with a Svelte 5 frontend and a [Milkdown](https://milkdown.dev) editor. The tool versions are in `mise.toml` (Node and Rust).
+Marky is a [Tauri 2](https://tauri.app) app with a TypeScript frontend and a [Milkdown](https://milkdown.dev) editor. The tool versions are in `mise.toml` (Node and Rust).
 
 On Linux, install the system libraries of Tauri first:
 

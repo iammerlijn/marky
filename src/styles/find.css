@@ -1,4 +1,4 @@
-/* The matches of the find bar (src/app/FindBar.svelte), in the document and in the source view.
+/* The matches of the find bar (src/app/findbar.ts), in the document and in the source view.
    The current match is stronger than the others. */
 .ProseMirror .find-match,
 #raw .cm-searchMatch {

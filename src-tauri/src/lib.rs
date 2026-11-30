@@ -122,7 +122,7 @@ fn show_settings(app: &AppHandle) -> tauri::Result<()> {
         window.unminimize()?;
         return window.set_focus();
     }
-    // Linux shows the About section too (src/app/Settings.svelte). The page then sets the height
+    // Linux shows the About section too (src/app/settingsview.ts). The page then sets the height
     // to its content (src/app/settings.ts).
     let height = if cfg!(target_os = "macos") {
         176.0
