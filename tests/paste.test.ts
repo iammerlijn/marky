@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+// Paste of markdown text in the document view.
+import { TextSelection } from '@milkdown/kit/prose/state'
+import { afterEach, expect, test } from 'vitest'
+import { open, type OpenDoc } from './helpers'
+
+let doc: OpenDoc
+afterEach(() => doc?.destroy())
+
+function paste(data: Record<string, string>): boolean {
+  const { view } = doc
+  const event = { clipboardData: { getData: (type: string) => data[type] ?? '' } } as unknown as ClipboardEvent
+  return view.someProp('handlePaste', (f) => f(view, event, view.state.doc.slice(0))) ?? false
+}
+
+function cursorAt(text: string) {
+  const { view } = doc
+  let at = -1
+  view.state.doc.descendants((node, pos) => {
+    if (at < 0 && node.isText && node.text!.includes(text)) at = pos + node.text!.indexOf(text)
+  })
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)))
+}
+
+const mermaid = '## Flow\n\n```mermaid\nflowchart TD\n    A --> B\n```\n\n- one\n- two\n'
+
+test('pasted markdown text becomes a heading, a diagram and a list', async () => {
+  doc = await open('')
+  expect(paste({ 'text/plain': mermaid })).toBe(true)
+  const names: string[] = []
+  doc.view.state.doc.forEach((node) => names.push(node.type.name))
+  expect(names).toEqual(['heading', 'code_block', 'bullet_list'])
+  expect(doc.view.dom.querySelector('.code-block[data-language="mermaid"]')).not.toBeNull()
+  expect(doc.save().text).toBe(mermaid)
+})
+
+test('pasted inline markdown goes into the paragraph at the cursor', async () => {
+  doc = await open('Say: !\n')
+  cursorAt('!')
+  expect(paste({ 'text/plain': '**bold** and `code`' })).toBe(true)
+  expect(doc.save().text).toBe('Say: **bold** and `code`!\n')
+})
+
+test('a paste with HTML keeps the HTML handling', async () => {
+  doc = await open('Text\n')
+  expect(paste({ 'text/plain': '# title', 'text/html': '<h1>title</h1>' })).toBe(false)
+})
+
+test('a paste in a code block stays plain text', async () => {
+  doc = await open('```\ncode\n```\n')
+  cursorAt('code')
+  expect(paste({ 'text/plain': '# title' })).toBe(false)
+})
