@@ -24,6 +24,7 @@ import { frontmatter } from './plugins/frontmatter'
 import { images } from './plugins/images'
 import { links } from './plugins/links'
 import { outline } from './plugins/outline'
+import { paste } from './plugins/paste'
 import { places } from './plugins/places'
 import { placeholder } from './plugins/placeholder'
 import { slash } from './plugins/slash'
@@ -74,6 +75,7 @@ export async function createEditor(root: HTMLElement, text = '', onDocChange = (
     .use(outline)
     .use(places)
     .use(find)
+    .use(paste)
     .use(docChange(onDocChange))
     .create()
 }
