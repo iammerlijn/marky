@@ -41,6 +41,13 @@ test('pasted inline markdown goes into the paragraph at the cursor', async () =>
   expect(doc.save().text).toBe('Say: **bold** and `code`!\n')
 })
 
+test('spaces at the edges of pasted inline text stay', async () => {
+  doc = await open('oldword\n')
+  cursorAt('word')
+  expect(paste({ 'text/plain': ' new **bold** ' })).toBe(true)
+  expect(doc.save().text).toBe('old new **bold** word\n')
+})
+
 test('a paste with HTML keeps the HTML handling', async () => {
   doc = await open('Text\n')
   expect(paste({ 'text/plain': '# title', 'text/html': '<h1>title</h1>' })).toBe(false)
