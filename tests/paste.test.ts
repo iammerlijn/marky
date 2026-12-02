@@ -58,3 +58,23 @@ test('a paste in a code block stays plain text', async () => {
   cursorAt('code')
   expect(paste({ 'text/plain': '# title' })).toBe(false)
 })
+
+const linkIn = () => doc.view.dom.querySelector('a[href]')?.getAttribute('href')
+
+test('a URL in a paste with HTML becomes a link', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>see https://example.com/a_(b). now</span>')
+  expect(linkIn()).toBe('https://example.com/a_(b)')
+})
+
+test('a link in pasted HTML keeps its target', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<a href="https://example.com/x">https://example.com/y</a>')
+  expect(linkIn()).toBe('https://example.com/x')
+})
+
+test('a URL in pasted inline code stays text', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<code>https://example.com</code>')
+  expect(linkIn()).toBeUndefined()
+})
