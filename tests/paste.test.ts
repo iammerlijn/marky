@@ -78,3 +78,32 @@ test('a URL in pasted inline code stays text', async () => {
   doc.view.pasteHTML('<code>https://example.com</code>')
   expect(linkIn()).toBeUndefined()
 })
+
+test('a URL with formatting in a part links to the full URL', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>https://example.com/<strong>docs</strong> now</span>')
+  const links = [...doc.view.dom.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+  expect(new Set(links)).toEqual(new Set(['https://example.com/docs']))
+  expect(doc.view.dom.querySelector('strong')?.textContent).toBe('docs')
+})
+
+test('a URL in brackets links without the closing bracket', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>[https://example.com] and https://example.com/a[1]</span>')
+  const links = [...doc.view.dom.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+  expect(links).toEqual(['https://example.com', 'https://example.com/a[1]'])
+})
+
+test('a URL with an uppercase scheme becomes a link', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>see HTTPS://example.com now</span>')
+  expect(linkIn()).toBe('HTTPS://example.com')
+})
+
+test('a URL before a long run of punctuation is trimmed fast', async () => {
+  doc = await open('Text\n')
+  const start = performance.now()
+  doc.view.pasteHTML(`<span>https://example.com${'.)'.repeat(50_000)}</span>`)
+  expect(performance.now() - start).toBeLessThan(1000)
+  expect(linkIn()).toBe('https://example.com')
+})
