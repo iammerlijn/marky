@@ -58,3 +58,61 @@ test('a paste in a code block stays plain text', async () => {
   cursorAt('code')
   expect(paste({ 'text/plain': '# title' })).toBe(false)
 })
+
+const linkIn = () => doc.view.dom.querySelector('a[href]')?.getAttribute('href')
+
+test('a URL in a paste with HTML becomes a link', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>see https://example.com/a_(b). now</span>')
+  expect(linkIn()).toBe('https://example.com/a_(b)')
+})
+
+test('a link in pasted HTML keeps its target', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<a href="https://example.com/x">https://example.com/y</a>')
+  expect(linkIn()).toBe('https://example.com/x')
+})
+
+test('a URL in pasted inline code stays text', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<code>https://example.com</code>')
+  expect(linkIn()).toBeUndefined()
+})
+
+test('a URL with formatting in a part links to the full URL', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>https://example.com/<strong>docs</strong> now</span>')
+  const links = [...doc.view.dom.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+  expect(new Set(links)).toEqual(new Set(['https://example.com/docs']))
+  expect(doc.view.dom.querySelector('strong')?.textContent).toBe('docs')
+})
+
+test('a URL in brackets links without the closing bracket', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>[https://example.com] and https://example.com/a[1]</span>')
+  const links = [...doc.view.dom.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+  expect(links).toEqual(['https://example.com', 'https://example.com/a[1]'])
+})
+
+test('a URL with an uppercase scheme becomes a link', async () => {
+  doc = await open('Text\n')
+  doc.view.pasteHTML('<span>see HTTPS://example.com now</span>')
+  expect(linkIn()).toBe('HTTPS://example.com')
+})
+
+test('a URL before a long run of punctuation is trimmed fast', async () => {
+  doc = await open('Text\n')
+  const start = performance.now()
+  doc.view.pasteHTML(`<span>https://example.com${'.)'.repeat(50_000)}</span>`)
+  expect(performance.now() - start).toBeLessThan(1000)
+  expect(linkIn()).toBe('https://example.com')
+})
+
+test('many URLs between formatted text are linked fast', async () => {
+  doc = await open('Text\n')
+  const html = Array.from({ length: 20_000 }, (_, i) => `<b>x</b> https://example.com/${i} `).join('')
+  const start = performance.now()
+  doc.view.pasteHTML(`<p>${html}</p>`)
+  expect(performance.now() - start).toBeLessThan(10_000)
+  expect(doc.view.dom.querySelectorAll('a[href]')).toHaveLength(20_000)
+}, 30_000)
