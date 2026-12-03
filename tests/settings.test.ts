@@ -2,9 +2,9 @@
 import { expect, test } from 'vitest'
 import { settingsSaver, type Settings } from '../src/app/backend'
 
-const saved: Settings = { warnBeforeQuit: true, theme: 'system' }
-const dark: Settings = { warnBeforeQuit: true, theme: 'dark' }
-const light: Settings = { warnBeforeQuit: true, theme: 'light' }
+const saved: Settings = { warnBeforeQuit: true, theme: 'system', pinFirstColumn: true }
+const dark: Settings = { warnBeforeQuit: true, theme: 'dark', pinFirstColumn: true }
+const light: Settings = { warnBeforeQuit: true, theme: 'light', pinFirstColumn: true }
 const fail = () => Promise.reject(new Error('Read-only file system'))
 
 test('a saved change shows the new settings', async () => {

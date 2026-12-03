@@ -1,0 +1,75 @@
+/* Tables (plugins/tables.ts, plugins/tableheader.ts). */
+/* Tables can be wider than the column: they scroll. */
+.ProseMirror table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.ProseMirror th,
+.ProseMirror td {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.ProseMirror th {
+  font-weight: 600;
+  /* Opaque: the header row moves down over the other rows (plugins/tableheader.ts). */
+  background: color-mix(in srgb, var(--code-bg) 60%, var(--bg));
+}
+.ProseMirror tr[data-is-header] {
+  position: relative;
+  z-index: 2;
+}
+.ProseMirror td > p,
+.ProseMirror th > p {
+  margin: 0;
+}
+/* Pin First Table Column (settings, src/app/main.ts): the first cell of each row stays at the
+   left edge while the table scrolls sideways. The other cells scroll under it, so it needs an
+   opaque background. A collapsed border stays with the table, so the cell draws its right edge. */
+.pin-first-column .ProseMirror :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: inset -1px 0 var(--border);
+}
+.pin-first-column .ProseMirror td:first-child {
+  background-color: var(--bg);
+}
+/* A selected cell is filled (plugins/tables.ts), in place of a stripe for its text. One outline
+   goes around the selected cells: each cell draws the edges that have no selected neighbour. */
+.ProseMirror .selectedCell {
+  --top: 0;
+  --bottom: 0;
+  --left: 0;
+  --right: 0;
+  position: relative;
+  background-image: linear-gradient(var(--cell-selection), var(--cell-selection));
+}
+/* On top of the cell borders, so that the outline has no gaps between the cells. */
+.ProseMirror .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 0 solid var(--accent);
+  border-width: calc(var(--top) * 1.5px) calc(var(--right) * 1.5px) calc(var(--bottom) * 1.5px) calc(var(--left) * 1.5px);
+  pointer-events: none;
+}
+.ProseMirror .selected-top {
+  --top: 1;
+}
+.ProseMirror .selected-bottom {
+  --bottom: 1;
+}
+.ProseMirror .selected-left {
+  --left: 1;
+}
+.ProseMirror .selected-right {
+  --right: 1;
+}
+.ProseMirror .selectedCell::selection,
+.ProseMirror .selectedCell ::selection {
+  background: transparent;
+}

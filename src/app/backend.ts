@@ -72,6 +72,7 @@ export function onOpenFiles(handler: (paths: string[]) => Promise<void>, takeNow
 export interface Settings {
   warnBeforeQuit: boolean
   theme: Theme
+  pinFirstColumn: boolean
 }
 
 // For the About section of the settings window on Linux (src-tauri/src/about.rs).

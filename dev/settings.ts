@@ -14,7 +14,7 @@ const theme = (params.get('theme') ?? 'system') as Theme
 const mac = params.get('os') !== 'linux'
 applyTheme(theme)
 mountSettings(document.body, {
-  initial: { warnBeforeQuit: true, theme },
+  initial: { warnBeforeQuit: true, theme, pinFirstColumn: true },
   showQuit: mac,
   about: mac
     ? null

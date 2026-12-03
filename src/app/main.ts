@@ -5,6 +5,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import 'prosemirror-view/style/prosemirror.css'
 import '../styles/tokens.css'
 import '../styles/document.css'
+import '../styles/tables.css'
 import '../styles/outline.css'
 import '../styles/find.css'
 import '../styles/links.css'
@@ -19,6 +20,7 @@ import { message } from '@tauri-apps/plugin-dialog'
 import { FIND_EVENT, documentFinder } from '../editor/plugins/find'
 import { JUMP_EVENT } from '../editor/plugins/outline'
 import { anchor, release, restore, type Anchor } from '../editor/plugins/places'
+import { pinnedCover } from '../editor/plugins/tableheader'
 import { createEditor, markdownOf } from '../editor/setup'
 import {
   getSettings,
@@ -38,7 +40,7 @@ import { listenForShortcuts, modLabel, type Action } from './keys'
 import type { RawEditor } from './raw'
 import { addRecent, recentFiles, removeRecent } from './recent'
 import { Tabs, type CloseAnswer, type Draft, type Tab } from './tabs'
-import { followTheme } from './theme'
+import { applyTheme, followTheme } from './theme'
 
 // For dev/measure-app.sh (see bench_mark at the end of this file).
 void invoke('bench_mark', { label: 'script' })
@@ -47,7 +49,11 @@ void invoke('bench_mark', { label: 'script' })
 const fonts = Promise.all(['400 1em Inter', '600 1em Inter', "400 1em 'JetBrains Mono'"].map((f) => document.fonts.load(f)))
 const appWindow = getCurrentWindow()
 // The theme from the settings, before the first diagram renders. The window is still hidden.
-await followTheme(getSettings, onSettingsChanged)
+// Also Pin First Table Column: the CSS reads the class (src/styles/tables.css).
+await followTheme(getSettings, onSettingsChanged, (settings) => {
+  applyTheme(settings.theme)
+  document.documentElement.classList.toggle('pin-first-column', settings.pinFirstColumn)
+})
 // macOS hides the window buttons in full screen: then the tab bar needs no room for them.
 const syncFullscreen = async () =>
   document.documentElement.classList.toggle('fullscreen', await appWindow.isFullscreen())
@@ -94,12 +100,13 @@ const editor = await createEditor(editorRoot, '', checkDirty)
 const view = editor.ctx.get(editorViewCtx)
 void invoke('bench_mark', { label: 'editor' })
 // The tab bar and the banner stick at the top of the window. When the editor scrolls to the
-// cursor, keep the cursor below them.
+// cursor, keep the cursor below them, and clear of the pinned parts of a table.
 const chrome = document.getElementById('chrome')!
-const chromeBottom = () => chrome.getBoundingClientRect().bottom
+const clearTop = () => chrome.getBoundingClientRect().bottom + pinnedCover(view).top
+const clearLeft = () => pinnedCover(view).left
 view.setProps({
-  scrollThreshold: { get top() { return chromeBottom() }, right: 0, bottom: 0, left: 0 },
-  scrollMargin: { get top() { return chromeBottom() + 8 }, right: 5, bottom: 5, left: 5 },
+  scrollThreshold: { get top() { return clearTop() }, right: 0, bottom: 0, get left() { return clearLeft() } },
+  scrollMargin: { get top() { return clearTop() + 8 }, right: 5, bottom: 5, get left() { return clearLeft() + 5 } },
 })
 const tabs = new Tabs(
   view,
