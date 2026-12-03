@@ -185,64 +185,6 @@ body {
   font-size: inherit;
 }
 
-/* Tables can be wider than the column: they scroll. */
-.ProseMirror table {
-  display: block;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-.ProseMirror th,
-.ProseMirror td {
-  border: 1px solid var(--border);
-  padding: 6px 12px;
-  text-align: left;
-  vertical-align: top;
-}
-.ProseMirror th {
-  font-weight: 600;
-  background: color-mix(in srgb, var(--code-bg) 60%, transparent);
-}
-.ProseMirror td > p,
-.ProseMirror th > p {
-  margin: 0;
-}
-/* A selected cell is filled (plugins/tables.ts), in place of a stripe for its text. One outline
-   goes around the selected cells: each cell draws the edges that have no selected neighbour. */
-.ProseMirror .selectedCell {
-  --top: 0;
-  --bottom: 0;
-  --left: 0;
-  --right: 0;
-  position: relative;
-  background-image: linear-gradient(var(--cell-selection), var(--cell-selection));
-}
-/* On top of the cell borders, so that the outline has no gaps between the cells. */
-.ProseMirror .selectedCell::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 0 solid var(--accent);
-  border-width: calc(var(--top) * 1.5px) calc(var(--right) * 1.5px) calc(var(--bottom) * 1.5px) calc(var(--left) * 1.5px);
-  pointer-events: none;
-}
-.ProseMirror .selected-top {
-  --top: 1;
-}
-.ProseMirror .selected-bottom {
-  --bottom: 1;
-}
-.ProseMirror .selected-left {
-  --left: 1;
-}
-.ProseMirror .selected-right {
-  --right: 1;
-}
-.ProseMirror .selectedCell::selection,
-.ProseMirror .selectedCell ::selection {
-  background: transparent;
-}
-
 .ProseMirror img {
   max-width: 100%;
   border-radius: var(--radius);

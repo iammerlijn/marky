@@ -37,6 +37,13 @@ export function mountSettings(target: HTMLElement, { initial, showQuit, about, s
     ${themes.map(([, label]) => `<button type="button" role="radio">${label}</button>`).join('')}
   </div>
 </div>
+<div class="row">
+  <div class="text">
+    <label class="label" for="pin-column">Pin First Table Column</label>
+    <p class="note">Keep it in view when a wide table scrolls.</p>
+  </div>
+  <input id="pin-column" type="checkbox" />
+</div>
 ${showQuit ? `<div class="row">
   <div class="text">
     <label class="label" for="warn-quit">Warn Before Quitting</label>
@@ -56,6 +63,7 @@ ${about ? `<section class="about">
   // The theme control: a radio group. The arrow keys choose the next or the previous theme.
   const segments = [...main.querySelectorAll<HTMLButtonElement>('.segmented button')]
   const warnQuit = main.querySelector<HTMLInputElement>('#warn-quit')
+  const pinColumn = main.querySelector<HTMLInputElement>('#pin-column')!
 
   function render() {
     segments.forEach((button, index) => {
@@ -64,6 +72,7 @@ ${about ? `<section class="about">
       button.tabIndex = checked ? 0 : -1
     })
     if (warnQuit) warnQuit.checked = settings.warnBeforeQuit
+    pinColumn.checked = settings.pinFirstColumn
   }
 
   async function change(update: Partial<Settings>) {
@@ -89,5 +98,6 @@ ${about ? `<section class="about">
     })
   })
   warnQuit?.addEventListener('change', () => void change({ warnBeforeQuit: warnQuit.checked }))
+  pinColumn.addEventListener('change', () => void change({ pinFirstColumn: pinColumn.checked }))
   render()
 }

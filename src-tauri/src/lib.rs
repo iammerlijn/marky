@@ -125,9 +125,9 @@ fn show_settings(app: &AppHandle) -> tauri::Result<()> {
     // Linux shows the About section too (src/app/settingsview.ts). The page then sets the height
     // to its content (src/app/settings.ts).
     let height = if cfg!(target_os = "macos") {
-        176.0
+        249.0
     } else {
-        226.0
+        298.0
     };
     WebviewWindowBuilder::new(
         app,

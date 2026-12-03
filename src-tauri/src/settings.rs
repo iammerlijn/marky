@@ -10,6 +10,8 @@ pub struct Settings {
     // Ask before Cmd+Q quits Marky.
     pub warn_before_quit: bool,
     pub theme: Theme,
+    // The first column of a wide table stays in view while the table scrolls sideways.
+    pub pin_first_column: bool,
 }
 
 impl Default for Settings {
@@ -17,6 +19,7 @@ impl Default for Settings {
         Self {
             warn_before_quit: true,
             theme: Theme::System,
+            pin_first_column: true,
         }
     }
 }
@@ -74,7 +77,8 @@ mod tests {
             load(&dir.path().join("settings.json")),
             Settings {
                 warn_before_quit: true,
-                theme: Theme::System
+                theme: Theme::System,
+                pin_first_column: true,
             }
         );
     }
@@ -94,6 +98,7 @@ mod tests {
         let settings = Settings {
             warn_before_quit: false,
             theme: Theme::Dark,
+            pin_first_column: false,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -106,6 +111,7 @@ mod tests {
         fs::write(&path, "{}").unwrap();
         assert!(load(&path).warn_before_quit);
         assert_eq!(load(&path).theme, Theme::System);
+        assert!(load(&path).pin_first_column);
     }
 
     #[test]
@@ -117,7 +123,8 @@ mod tests {
             load(&path),
             Settings {
                 warn_before_quit: false,
-                theme: Theme::Light
+                theme: Theme::Light,
+                pin_first_column: true,
             }
         );
     }
@@ -139,6 +146,7 @@ mod tests {
         let new = Settings {
             warn_before_quit: false,
             theme: Theme::Dark,
+            pin_first_column: false,
         };
         assert!(save_and_set(&blocker.join("settings.json"), &mut current, new.clone()).is_err());
         assert_eq!(current, Settings::default());

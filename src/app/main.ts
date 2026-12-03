@@ -5,6 +5,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import 'prosemirror-view/style/prosemirror.css'
 import '../styles/tokens.css'
 import '../styles/document.css'
+import '../styles/tables.css'
 import '../styles/outline.css'
 import '../styles/find.css'
 import '../styles/links.css'
@@ -38,7 +39,7 @@ import { listenForShortcuts, modLabel, type Action } from './keys'
 import type { RawEditor } from './raw'
 import { addRecent, recentFiles, removeRecent } from './recent'
 import { Tabs, type CloseAnswer, type Draft, type Tab } from './tabs'
-import { followTheme } from './theme'
+import { applyTheme, followTheme } from './theme'
 
 // For dev/measure-app.sh (see bench_mark at the end of this file).
 void invoke('bench_mark', { label: 'script' })
@@ -47,7 +48,11 @@ void invoke('bench_mark', { label: 'script' })
 const fonts = Promise.all(['400 1em Inter', '600 1em Inter', "400 1em 'JetBrains Mono'"].map((f) => document.fonts.load(f)))
 const appWindow = getCurrentWindow()
 // The theme from the settings, before the first diagram renders. The window is still hidden.
-await followTheme(getSettings, onSettingsChanged)
+// Also Pin First Table Column: the CSS reads the class (src/styles/tables.css).
+await followTheme(getSettings, onSettingsChanged, (settings) => {
+  applyTheme(settings.theme)
+  document.documentElement.classList.toggle('pin-first-column', settings.pinFirstColumn)
+})
 // macOS hides the window buttons in full screen: then the tab bar needs no room for them.
 const syncFullscreen = async () =>
   document.documentElement.classList.toggle('fullscreen', await appWindow.isFullscreen())

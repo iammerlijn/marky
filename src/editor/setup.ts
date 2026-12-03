@@ -29,6 +29,7 @@ import { places } from './plugins/places'
 import { placeholder } from './plugins/placeholder'
 import { slash } from './plugins/slash'
 import { tasks } from './plugins/tasks'
+import { tableHeader } from './plugins/tableheader'
 import { withTableSelection } from './plugins/tables'
 
 // Serializer settings that gave the fewest changes in the fidelity test.
@@ -62,6 +63,7 @@ export async function createEditor(root: HTMLElement, text = '', onDocChange = (
     })
     .use(commonmark)
     .use(withTableSelection(gfm))
+    .use(tableHeader)
     .use(history)
     .use(frontmatter)
     .use(collapsible)

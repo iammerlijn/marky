@@ -1,0 +1,92 @@
+// The header row of a table stays below the tab bar while the window scrolls past the table.
+// position: sticky cannot do this: a wide table scrolls sideways (styles/tables.css), so the table is
+// the scroll container of its rows, not the window. So the header row moves down with a
+// transform. The transform does not change the layout, so the columns stay aligned and the row
+// scrolls sideways with the table. The node view tells ProseMirror to ignore the change of the
+// style attribute: without it, each scroll is a DOM change for ProseMirror to read.
+import type { Node } from '@milkdown/kit/prose/model'
+import { Plugin } from '@milkdown/kit/prose/state'
+import type { NodeView, ViewMutationRecord } from '@milkdown/kit/prose/view'
+import { $prose } from '@milkdown/kit/utils'
+
+// How far the header row moves down: to `limit` (the bottom of the tab bar), but not below the
+// bottom of the table.
+export function headerShift(tableTop: number, tableHeight: number, rowHeight: number, limit: number): number {
+  return Math.max(0, Math.min(limit - tableTop, tableHeight - rowHeight))
+}
+
+// The header rows of all editors in the window: the window scrolls, not an editor.
+const rows = new Set<HTMLTableRowElement>()
+let frame = 0
+
+function place() {
+  frame = 0
+  const limit = Math.max(0, document.getElementById('chrome')?.getBoundingClientRect().bottom ?? 0)
+  // All reads first, then all writes: one layout for all tables.
+  const shifts = [...rows].map((row) => {
+    const table = row.closest('table')
+    return table ? headerShift(table.getBoundingClientRect().top, table.clientHeight, row.offsetHeight, limit) : 0
+  })
+  ;[...rows].forEach((row, index) => {
+    const transform = shifts[index] ? `translateY(${shifts[index]}px)` : ''
+    if (row.style.transform !== transform) row.style.transform = transform
+  })
+}
+
+function schedule() {
+  if (!frame) frame = requestAnimationFrame(place)
+}
+
+class HeaderRowView implements NodeView {
+  dom = document.createElement('tr')
+  contentDOM = this.dom
+
+  constructor(private node: Node) {
+    this.dom.dataset.isHeader = 'true'
+    rows.add(this.dom)
+  }
+
+  update(node: Node) {
+    if (node.type !== this.node.type) return false
+    this.node = node
+    return true
+  }
+
+  ignoreMutation(mutation: ViewMutationRecord) {
+    return mutation.type === 'attributes' && mutation.target === this.dom && mutation.attributeName === 'style'
+  }
+
+  destroy() {
+    rows.delete(this.dom)
+  }
+}
+
+// The window listeners stay while one editor or more exists.
+let editors = 0
+
+export const tableHeader = $prose(
+  () =>
+    new Plugin({
+      props: { nodeViews: { table_header_row: (node) => new HeaderRowView(node) } },
+      view(view) {
+        if (editors++ === 0) {
+          addEventListener('scroll', schedule, { passive: true })
+          addEventListener('resize', schedule)
+        }
+        // A change of height above a table, for example an image that loads, moves the table.
+        const resized = new ResizeObserver(schedule)
+        resized.observe(view.dom)
+        schedule()
+        return {
+          update: schedule,
+          destroy() {
+            resized.disconnect()
+            if (--editors === 0) {
+              removeEventListener('scroll', schedule)
+              removeEventListener('resize', schedule)
+            }
+          },
+        }
+      },
+    }),
+)

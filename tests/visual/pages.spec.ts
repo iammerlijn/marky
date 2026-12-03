@@ -182,6 +182,38 @@ for (const colorScheme of ['light', 'dark'] as const) {
       })
     }
 
+    // Pin First Table Column: the first column stays at the left edge while the table scrolls.
+    test('document: wide table, pinned and scrolled', async ({ page }) => {
+      await page.goto('/dev/preview.html?file=wide-table.md')
+      await ready(page)
+      await page.evaluate(() => document.documentElement.classList.add('pin-first-column'))
+      const table = page.locator('.ProseMirror table')
+      // To the end: the first column stays at the left edge.
+      expect(await table.evaluate((el) => (el.scrollLeft = el.scrollWidth, el.scrollLeft))).toBeGreaterThan(0)
+      const first = (await page.locator('.ProseMirror tr').nth(1).locator('td').first().boundingBox())!
+      expect(first.x).toBe((await table.boundingBox())!.x)
+      // The top of the table only: a screenshot of the whole table scrolls the window, and that moves the header row.
+      const box = (await table.boundingBox())!
+      await expect(page).toHaveScreenshot(`wide-table-pinned-${colorScheme}.png`, { clip: { ...box, height: 300 } })
+    })
+
+    // The header row stays at the top of the window while the window scrolls past the table.
+    test('document: tall table, header row at the top', async ({ page }) => {
+      await page.goto('/dev/preview.html?file=wide-table.md')
+      await ready(page)
+      const header = page.locator('.ProseMirror tr[data-is-header]')
+      const top = (await header.boundingBox())!.y
+      await page.evaluate((y) => window.scrollTo(0, y), top + 400)
+      await expect.poll(async () => (await header.boundingBox())!.y).toBe(0)
+      await expect(page).toHaveScreenshot(`table-header-row-${colorScheme}.png`)
+      // Past the table, the header row stays at the bottom of the table.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      const table = (await page.locator('.ProseMirror table').boundingBox())!
+      await expect.poll(async () => (await header.boundingBox())!.y).toBeGreaterThan(table.y)
+      const row = (await header.boundingBox())!
+      expect(row.y + row.height).toBeLessThanOrEqual(table.y + table.height)
+    })
+
     for (const state of ['tabs', 'banner', 'empty', 'raw']) {
       test(`app: ${state}`, async ({ page }) => {
         await page.goto(`/dev/app.html?state=${state}`)
@@ -321,7 +353,7 @@ for (const [system, theme] of [['dark', 'light'], ['light', 'dark']] as const) {
 
 // The settings window: macOS has "Warn Before Quitting", Linux has the About section. The
 // viewport is the size of the window (show_settings in src-tauri/src/lib.rs).
-for (const [os, height] of [['mac', 176], ['linux', 226]] as const) {
+for (const [os, height] of [['mac', 249], ['linux', 298]] as const) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`settings: ${os}, ${colorScheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme })
@@ -358,7 +390,7 @@ test('settings: a choice of theme changes the theme at once', async ({ page }) =
 
   // Tab goes to the chosen theme only, then to the next control.
   await page.keyboard.press('Tab')
-  await expect(page.locator('#warn-quit')).toBeFocused()
+  await expect(page.locator('#pin-column')).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(theme('System')).toBeFocused()
 })
