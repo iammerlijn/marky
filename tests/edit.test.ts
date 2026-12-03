@@ -383,6 +383,28 @@ Text after.
     expect(doc.save().text).toBe('| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n| 3x | 4 |\r\n')
   })
 
+  for (const eol of ['\n', '\r\n']) {
+    test(`edit a cell in a row with an escaped pipe (${JSON.stringify(eol)}): the pipe stays in its cell`, async () => {
+      const source = ['| x | n |', '|---|---|', '| `a\\|b` | 10 |', ''].join(eol)
+      doc = await open(source)
+      const { view } = doc
+      const pos = textPos(view, '10') + 1
+      view.dispatch(view.state.tr.insertText('1', pos, pos + 1))
+      const { text } = doc.save()
+      expect(text).toBe(source.replace('10', '11'))
+
+      doc.destroy()
+      doc = await open(text)
+      const cells: string[] = []
+      doc.view.state.doc.descendants((node) => {
+        if (!node.type.spec.tableRole?.endsWith('cell')) return
+        cells.push(node.textContent)
+        return false
+      })
+      expect(cells).toEqual(['x', 'n', 'a|b', '11'])
+    })
+  }
+
   test('delete one of two equal rows with different spacing: the other row keeps its own line', async () => {
     const source = '| a |\n|---|\n|  x |\n| x  |\n'
     doc = await open(source)
