@@ -6,13 +6,29 @@
 // style attribute: without it, each scroll is a DOM change for ProseMirror to read.
 import type { Node } from '@milkdown/kit/prose/model'
 import { Plugin } from '@milkdown/kit/prose/state'
-import type { NodeView, ViewMutationRecord } from '@milkdown/kit/prose/view'
+import type { EditorView, NodeView, ViewMutationRecord } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
 
 // How far the header row moves down: to `limit` (the bottom of the tab bar), but not below the
 // bottom of the table.
 export function headerShift(tableTop: number, tableHeight: number, rowHeight: number, limit: number): number {
   return Math.max(0, Math.min(limit - tableTop, tableHeight - rowHeight))
+}
+
+// The space that the pinned header row and the pinned first column (setting) cover over the
+// cell of the cursor. When the editor scrolls to the cursor, it keeps the cursor clear of it
+// (scrollThreshold and scrollMargin in src/app/main.ts). A pinned cell covers nothing of itself.
+export function pinnedCover(view: EditorView): { top: number; left: number } {
+  const { node } = view.domAtPos(view.state.selection.head)
+  const cell = (node instanceof Element ? node : node.parentElement)?.closest('td, th')
+  if (!cell || !view.dom.contains(cell)) return { top: 0, left: 0 }
+  const header = cell.closest('table')?.querySelector<HTMLElement>('tr[data-is-header]')
+  const first = cell.parentElement!.firstElementChild as HTMLElement
+  const pinColumn = document.documentElement.classList.contains('pin-first-column')
+  return {
+    top: cell.tagName === 'TD' && header ? header.offsetHeight : 0,
+    left: pinColumn && first !== cell ? first.offsetWidth : 0,
+  }
 }
 
 // The header rows of all editors in the window: the window scrolls, not an editor.

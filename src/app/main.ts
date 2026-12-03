@@ -20,6 +20,7 @@ import { message } from '@tauri-apps/plugin-dialog'
 import { FIND_EVENT, documentFinder } from '../editor/plugins/find'
 import { JUMP_EVENT } from '../editor/plugins/outline'
 import { anchor, release, restore, type Anchor } from '../editor/plugins/places'
+import { pinnedCover } from '../editor/plugins/tableheader'
 import { createEditor, markdownOf } from '../editor/setup'
 import {
   getSettings,
@@ -99,12 +100,13 @@ const editor = await createEditor(editorRoot, '', checkDirty)
 const view = editor.ctx.get(editorViewCtx)
 void invoke('bench_mark', { label: 'editor' })
 // The tab bar and the banner stick at the top of the window. When the editor scrolls to the
-// cursor, keep the cursor below them.
+// cursor, keep the cursor below them, and clear of the pinned parts of a table.
 const chrome = document.getElementById('chrome')!
-const chromeBottom = () => chrome.getBoundingClientRect().bottom
+const clearTop = () => chrome.getBoundingClientRect().bottom + pinnedCover(view).top
+const clearLeft = () => pinnedCover(view).left
 view.setProps({
-  scrollThreshold: { get top() { return chromeBottom() }, right: 0, bottom: 0, left: 0 },
-  scrollMargin: { get top() { return chromeBottom() + 8 }, right: 5, bottom: 5, left: 5 },
+  scrollThreshold: { get top() { return clearTop() }, right: 0, bottom: 0, get left() { return clearLeft() } },
+  scrollMargin: { get top() { return clearTop() + 8 }, right: 5, bottom: 5, get left() { return clearLeft() + 5 } },
 })
 const tabs = new Tabs(
   view,

@@ -14,6 +14,7 @@ import { editorViewCtx } from '@milkdown/kit/core'
 import { EditorState } from '@milkdown/kit/prose/state'
 import { diffLines } from 'diff'
 import { applyTheme, type Theme } from '../src/app/theme'
+import { pinnedCover } from '../src/editor/plugins/tableheader'
 import { createEditor, markdownOf } from '../src/editor/setup'
 import { load, save } from '../src/markdown/preserve'
 import sample from './sample.md?raw'
@@ -29,6 +30,11 @@ const md = markdownOf(editor)
 const source = load(md, text)
 const view = editor.ctx.get(editorViewCtx)
 view.updateState(EditorState.create({ doc: source.doc, plugins: view.state.plugins }))
+// As in the app (src/app/main.ts), without the tab bar: the cursor stays clear of the pinned parts of a table.
+view.setProps({
+  scrollThreshold: { get top() { return pinnedCover(view).top }, right: 0, bottom: 0, get left() { return pinnedCover(view).left } },
+  scrollMargin: { get top() { return pinnedCover(view).top + 8 }, right: 5, bottom: 5, get left() { return pinnedCover(view).left + 5 } },
+})
 
 if (params.has('diff')) {
   const panel = document.getElementById('diff')!

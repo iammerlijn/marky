@@ -39,6 +39,50 @@ test('outline: keyboard', async ({ page }) => {
   expect(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h1, h2, h3, h4, h5, h6')?.textContent)).toBe(last)
 })
 
+// The cursor stays clear of the pinned header row and the pinned first column (PR #90).
+test.describe('cursor in a table with pinned parts', () => {
+  const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!
+  // The box of the cursor.
+  const caret = (page: Page) =>
+    page.evaluate(() => {
+      const { top, left } = window.getSelection()!.getRangeAt(0).getClientRects()[0]
+      return { top, left }
+    })
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/dev/preview.html?file=wide-table.md')
+    await ready(page)
+    await page.evaluate(() => document.documentElement.classList.add('pin-first-column'))
+  })
+
+  test('ArrowUp to a row under the header row scrolls the cursor clear of it', async ({ page }) => {
+    const header = await box(page, '.ProseMirror tr[data-is-header]')
+    await page.evaluate((y) => window.scrollTo(0, y), header.y + 400)
+    await expect.poll(async () => (await box(page, '.ProseMirror tr[data-is-header]')).y).toBe(0)
+    // The first body row whose top is below the header row, then one row up: under the header row.
+    const rows = page.locator('.ProseMirror tr:not([data-is-header])')
+    let index = 0
+    while ((await rows.nth(index).boundingBox())!.y < header.height) index++
+    await rows.nth(index).locator('td').nth(1).click()
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(async () => (await caret(page)).top).toBeGreaterThanOrEqual(header.height)
+  })
+
+  test('ArrowRight to a cell under the first column scrolls the cursor clear of it', async ({ page }) => {
+    const table = page.locator('.ProseMirror table')
+    await table.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+    const row = page.locator('.ProseMirror tr').nth(1)
+    const first = (await row.locator('td').first().boundingBox())!
+    // The second column is under the pinned first column.
+    expect((await row.locator('td').nth(1).boundingBox())!.x + 30).toBeLessThan(first.x + first.width)
+    // From the end of the pinned cell to the start of the second cell.
+    await row.locator('td').first().click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await caret(page)).left).toBeGreaterThanOrEqual(first.x + first.width)
+  })
+})
+
 // Text selection across tables and code blocks (issue #45).
 test.describe('selection', () => {
   const text = (page: Page) => page.evaluate(() => String(window.getSelection()))
