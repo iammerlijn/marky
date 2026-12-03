@@ -16,7 +16,7 @@ Open a file, edit it, close it. There are no folders, no vaults and no setup.
 
 ## Features
 
-- **Clean saves.** Marky keeps the original text of each block that you did not edit. An edit in one table cell changes one line. A file that you open and save without edits does not change.
+- **Clean saves.** Marky keeps the original text of each block that you did not edit. An edit in one table cell changes one line. An escaped pipe such as `` `a\|b` `` stays in its cell. A file that you open and save without edits does not change.
 - **Real tables.** GFM tables show as grids with a header row, not as pipes and dashes.
 - **Mermaid diagrams.** A ` ```mermaid ` block shows as a diagram. Click it to edit its source. Marky loads Mermaid only when a file has a diagram.
 - **Collapsible sections.** Marky reads `<details>` and `+++` blocks and writes `<details>`.
