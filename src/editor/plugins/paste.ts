@@ -36,14 +36,19 @@ function linkRun(run: Node[], link: MarkType): Node[] {
     return { from: match.index, to, href: text.slice(match.index, to) }
   })
   if (urls.length === 0) return run
+  // The URL boundaries are in order, so one walk over them serves all nodes.
+  const bounds = urls.flatMap((url) => [url.from, url.to])
   const parts: Node[] = []
-  let start = 0, next = 0
+  let start = 0, bound = 0, next = 0
   for (const node of run) {
     const end = start + node.text!.length
-    const cuts = [start, end, ...urls.flatMap((url) => [url.from, url.to]).filter((at) => at > start && at < end)]
-    cuts.sort((a, b) => a - b)
+    while (bound < bounds.length && bounds[bound] <= start) bound++
+    const cuts = [start]
+    while (bound < bounds.length && bounds[bound] < end) cuts.push(bounds[bound++])
+    cuts.push(end)
     for (let i = 0; i + 1 < cuts.length; i++) {
       const [from, to] = [cuts[i], cuts[i + 1]]
+      if (from === to) continue
       const part = node.cut(from - start, to - start)
       while (next < urls.length && urls[next].to <= from) next++
       const url = urls[next]

@@ -107,3 +107,12 @@ test('a URL before a long run of punctuation is trimmed fast', async () => {
   expect(performance.now() - start).toBeLessThan(1000)
   expect(linkIn()).toBe('https://example.com')
 })
+
+test('many URLs between formatted text are linked fast', async () => {
+  doc = await open('Text\n')
+  const html = Array.from({ length: 20_000 }, (_, i) => `<b>x</b> https://example.com/${i} `).join('')
+  const start = performance.now()
+  doc.view.pasteHTML(`<p>${html}</p>`)
+  expect(performance.now() - start).toBeLessThan(10_000)
+  expect(doc.view.dom.querySelectorAll('a[href]')).toHaveLength(20_000)
+}, 30_000)
