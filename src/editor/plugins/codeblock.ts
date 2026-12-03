@@ -7,13 +7,21 @@ import type { Node } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey, TextSelection, type Transaction } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView, type NodeView } from '@milkdown/kit/prose/view'
 import { $prose, $view } from '@milkdown/kit/utils'
+import { isDark, onThemeChange } from '../../app/theme'
 import { changedNodes } from './changed'
-import { createTokenizer, type Span, type Tokenize } from './highlighter'
-import { languageModule } from './languages'
+import type { Span, Tokenize } from './highlighter'
+import { languageName } from './languages'
 
 // The worker stops when no code block needed it for this time. Then WebKit gives its memory
 // back: about 45 MB after one TypeScript block (issue 2).
 export const WORKER_IDLE_MS = 10_000
+
+// Limits for the work on the main thread (issue 57). Mermaid draws on the main thread, and its
+// time grows fast with the edges. A larger diagram shows a message, and its source stays.
+export const MAX_DIAGRAM_CHARS = 20_000
+export const MAX_DIAGRAM_EDGES = 500
+// A longer code block is not highlighted: the page makes a decoration for each span.
+export const MAX_HIGHLIGHT_CHARS = 100_000
 
 export function workerTokenizer(): Tokenize {
   let worker: Worker | null = null
@@ -50,10 +58,11 @@ export function workerTokenizer(): Tokenize {
 
 let tokenizer: Tokenize | null = null
 
-// Replaced in tests, to count the loads. Tests run in happy-dom, which has no Worker.
+// Replaced in tests, to count the loads. Tests run in happy-dom, which has no Worker: the test
+// setup (tests/setup.ts) puts the tokenizer in the test process. The app does not include it, so
+// that each Shiki grammar is only in the worker build (issue 56).
 export const loaders = {
-  tokenize: ((code, language) =>
-    (tokenizer ??= typeof Worker === 'undefined' ? createTokenizer() : workerTokenizer())(code, language)) as Tokenize,
+  tokenize: ((code, language) => (tokenizer ??= workerTokenizer())(code, language)) as Tokenize,
   mermaid: async () => (await import('mermaid')).default,
 }
 
@@ -79,7 +88,8 @@ function refresh(view: EditorView) {
 
 const highlighted = (node: Node) => {
   const language = String(node.attrs.language ?? '').toLowerCase()
-  return language !== 'mermaid' && languageModule(language) ? language : null
+  if (node.content.size > MAX_HIGHLIGHT_CHARS) return null
+  return language !== 'mermaid' && languageName(language) ? language : null
 }
 
 // The decorations of one code block. When its spans are not ready, it asks the worker for
@@ -156,7 +166,10 @@ const highlight = $prose(() => {
   })
 })
 
-// The code block that contains the cursor gets the class `is-editing`.
+// The code block that contains the anchor of the selection gets the class `is-editing`: a
+// Mermaid block then shows its source. The anchor does not move during a drag or Shift+Arrow,
+// so a selection that goes across a block does not show its source. That would move the text
+// below the pointer during the drag.
 const editingKey = new PluginKey('marky-code-editing')
 const editing = $prose(
   () =>
@@ -164,11 +177,11 @@ const editing = $prose(
       key: editingKey,
       props: {
         decorations(state) {
-          const { $from } = state.selection
-          for (let depth = $from.depth; depth > 0; depth--) {
-            const node = $from.node(depth)
+          const { $anchor } = state.selection
+          for (let depth = $anchor.depth; depth > 0; depth--) {
+            const node = $anchor.node(depth)
             if (node.type.name === 'code_block') {
-              const pos = $from.before(depth)
+              const pos = $anchor.before(depth)
               return DecorationSet.create(state.doc, [Decoration.node(pos, pos + node.nodeSize, { class: 'is-editing' })])
             }
           }
@@ -189,9 +202,9 @@ class CodeBlockView implements NodeView {
   private timer: ReturnType<typeof setTimeout> | undefined
   private visible = false
   private rendered = ''
-  private colorScheme: MediaQueryList | null = null
-  // Render again in the other theme when the system changes between light and dark.
-  private onColorScheme = () => {
+  private stopThemeChange: (() => void) | null = null
+  // Render again in the other theme when the system or the chosen theme changes.
+  private onThemeChange = () => {
     if (!this.visible) return
     this.rendered = ''
     this.schedule(0)
@@ -242,8 +255,7 @@ class CodeBlockView implements NodeView {
       this.error.contentEditable = 'false'
       this.error.hidden = true
       this.dom.append(this.diagram, this.error)
-      this.colorScheme = matchMedia('(prefers-color-scheme: dark)')
-      this.colorScheme.addEventListener('change', this.onColorScheme)
+      this.stopThemeChange = onThemeChange(this.onThemeChange)
       // Load Mermaid only when the diagram is visible.
       if (typeof IntersectionObserver !== 'undefined') {
         const observer = new IntersectionObserver((entries) => {
@@ -269,8 +281,10 @@ class CodeBlockView implements NodeView {
     // A change of the language to or from Mermaid needs a new view.
     if ((String(node.attrs.language).toLowerCase() === 'mermaid') !== this.isMermaid) return false
     this.node = node
-    this.dom.dataset.language = node.attrs.language || ''
-    this.label.textContent = node.attrs.language || 'Text'
+    // Change the DOM only for a new language: a new decoration also calls update().
+    const language = node.attrs.language || ''
+    if (this.dom.dataset.language !== language) this.dom.dataset.language = language
+    if (this.label.textContent !== (language || 'Text')) this.label.textContent = language || 'Text'
     if (this.diagram && this.visible && node.textContent !== this.rendered) this.schedule(300)
     return true
   }
@@ -283,13 +297,25 @@ class CodeBlockView implements NodeView {
   private async render() {
     const source = this.node.textContent
     this.rendered = source
+    if (source.length > MAX_DIAGRAM_CHARS) {
+      const count = (n: number) => n.toLocaleString('en-US')
+      return this.showError(
+        `This diagram is too large to draw (${count(source.length)} characters). Marky draws diagrams up to ${count(MAX_DIAGRAM_CHARS)} characters.`,
+      )
+    }
     const mermaid = await loaders.mermaid()
-    const dark = this.colorScheme!.matches
+    const dark = isDark()
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
       theme: dark ? 'dark' : 'neutral',
       themeVariables: { fontFamily: getComputedStyle(this.dom).fontFamily },
+      // Mermaid shows an error for a diagram with more edges, before the layout.
+      maxTextSize: MAX_DIAGRAM_CHARS,
+      maxEdges: MAX_DIAGRAM_EDGES,
+      // Without this, a draw error (for example too many edges) leaves Mermaid's error picture
+      // in the page body, also after the tab closes. Marky shows the error below the source.
+      suppressErrorRendering: true,
     })
     try {
       const { svg } = await mermaid.render(`mermaid-${++diagrams}`, source)
@@ -297,10 +323,20 @@ class CodeBlockView implements NodeView {
       this.diagram!.innerHTML = svg
       this.error!.hidden = true
     } catch (error) {
-      // Keep the last valid diagram, and show the error below it.
-      this.error!.textContent = error instanceof Error ? error.message : String(error)
-      this.error!.hidden = false
+      const message = error instanceof Error ? error.message : String(error)
+      // Mermaid stops at the limit, so its message says "500 edges found, but the limit is 500".
+      this.showError(
+        message.startsWith('Edge limit exceeded')
+          ? `This diagram has too many edges to draw. Marky draws diagrams up to ${MAX_DIAGRAM_EDGES} edges.`
+          : message,
+      )
     }
+  }
+
+  // Keep the last valid diagram, and show the error below it.
+  private showError(message: string) {
+    this.error!.textContent = message
+    this.error!.hidden = false
   }
 
   stopEvent(event: Event) {
@@ -314,7 +350,7 @@ class CodeBlockView implements NodeView {
 
   destroy() {
     clearTimeout(this.timer)
-    this.colorScheme?.removeEventListener('change', this.onColorScheme)
+    this.stopThemeChange?.()
   }
 }
 

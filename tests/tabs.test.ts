@@ -6,7 +6,7 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { Backend, Opened, SaveError } from '../src/app/backend'
-import { Tabs, type Tab } from '../src/app/tabs'
+import { LARGE_TEXT, Tabs, type Tab } from '../src/app/tabs'
 import { createEditor, markdownOf } from '../src/editor/setup'
 
 // Files in memory. The version changes on each write, as the modification time does on disk.
@@ -14,6 +14,8 @@ class FakeBackend implements Backend {
   files = new Map<string, { text: string; version: number }>()
   saves: string[] = []
   watched = new Set<string>()
+  // Files that open() refuses, as the backend refuses a file above 16 MB.
+  tooLarge = new Set<string>()
   private clock = 0
 
   write(path: string, text: string): string {
@@ -23,7 +25,13 @@ class FakeBackend implements Backend {
   async open(path: string): Promise<Opened> {
     const file = this.files.get(path)
     if (!file) throw `No such file: ${path}`
+    if (this.tooLarge.has(path)) throw 'The file is too large to open (20.0 MB). Marky opens files up to 16 MB.'
     return { text: file.text, version: String(file.version) }
+  }
+  async version(path: string): Promise<string> {
+    const file = this.files.get(path)
+    if (!file) throw `No such file: ${path}`
+    return String(file.version)
   }
   creates: string[] = []
   async create(path: string, text: string): Promise<string> {
@@ -51,6 +59,8 @@ let scrollTop = 0
 // The answer of the Save As dialog.
 let chosenPath: string | null = null
 let destroy: () => Promise<void>
+// The texts that the block map read.
+let reads: string[] = []
 
 beforeEach(async () => {
   backend = new FakeBackend()
@@ -65,7 +75,9 @@ beforeEach(async () => {
   // causes this yet, but Marky must stay safe when one does.
   const md = markdownOf(editor)
   const read = md.read
+  reads = []
   md.read = (text) => {
+    reads.push(text)
     const result = read(text)
     if (text.includes('BREAK_THE_BLOCK_MAP')) result.blocks.push({ start: text.length, end: text.length, hidden: false })
     return result
@@ -105,6 +117,23 @@ describe('tabs', () => {
     await tabs.open('/a.md')
     expect(tabs.tabs).toHaveLength(1)
     expect(backend.watched.has('/a.md')).toBe(true)
+  })
+
+  test('the previous and the next tab, with a wrap at the ends', async () => {
+    await tabs.open('/a.md')
+    await tabs.open('/b.md')
+    tabs.newTab()
+    tabs.activateNext(1)
+    expect(tabs.active?.path).toBe('/a.md')
+    tabs.activateNext(-1)
+    expect(tabs.active?.path).toBeNull()
+    tabs.activateNext(-1)
+    expect(tabs.active?.path).toBe('/b.md')
+  })
+
+  test('the next tab with no tabs does nothing', () => {
+    tabs.activateNext(1)
+    expect(tabs.active).toBeNull()
   })
 
   test('open a file that is already open: Marky selects its tab', async () => {
@@ -195,6 +224,160 @@ describe('tabs', () => {
     view.dispatch(view.state.tr.insertText('Two ', view.state.doc.child(0).nodeSize + 1))
     await tabs.save()
     expect(backend.files.get('/a.md')!.text).toBe('# One A\n\nTwo Text of A.\n')
+  })
+
+  test('two saves at the same time: the second waits, and there is no conflict', async () => {
+    await tabs.open('/a.md')
+    type('first ')
+    const first = tabs.save()
+    type('second ')
+    const second = tabs.save()
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(tab('/a.md').banner).toBeNull()
+    expect(backend.files.get('/a.md')!.text).toContain('second first')
+  })
+})
+
+describe('auto-save', () => {
+  test('writes the edits of a tab, also when it is not active', async () => {
+    await tabs.open('/a.md')
+    type('Edit A ')
+    await tabs.open('/b.md')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.saves).toEqual(['/a.md'])
+    expect(backend.files.get('/a.md')!.text).toContain('Edit A')
+  })
+
+  test('does not ask for a file name for a new tab', async () => {
+    tabs.newTab()
+    type('x')
+    chosenPath = '/new.md'
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.creates).toEqual([])
+  })
+
+  test('does not write over a change on disk', async () => {
+    await tabs.open('/a.md')
+    type('Mine ')
+    backend.write('/a.md', '# A\n\nTheirs.\n')
+    await tabs.changed('/a.md', backend.files.get('/a.md')!.version.toString())
+    expect(tab('/a.md').banner).toBe('changed')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toBe('# A\n\nTheirs.\n')
+  })
+
+  test('writes again after Keep mine', async () => {
+    await tabs.open('/a.md')
+    type('Mine ')
+    backend.write('/a.md', '# A\n\nTheirs.\n')
+    await tabs.changed('/a.md', backend.files.get('/a.md')!.version.toString())
+    await tabs.keepMine(tab('/a.md').id)
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toContain('Mine')
+  })
+
+  test('drafts lists the unsaved text of each tab', async () => {
+    await tabs.open('/a.md')
+    type('Edit ')
+    await tabs.open('/b.md')
+    tabs.newTab()
+    type('New')
+    expect(tabs.drafts()).toEqual([
+      { path: '/a.md', text: '# Edit A\n\nText of A.\n', raw: false },
+      { path: null, text: 'New\n', raw: false },
+    ])
+  })
+
+  test('a recovered draft shows the bar, and auto-save does not write it', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRecovered.\n', raw: false })
+    expect(tabs.active!.path).toBe('/a.md')
+    expect(tabs.active!.banner).toBe('recovered')
+    expect(docText()).toContain('Recovered.')
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.saves).toEqual([])
+    await tabs.keepMine(tabs.active!.id)
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.saves).toEqual([])
+  })
+
+  test('a save of a recovered draft writes the draft exactly, and auto-save works again', async () => {
+    backend.write('/a.md', '#   A\n\nText of A.\n')
+    await tabs.recover({ path: '/a.md', text: '#   A\n\nRecovered.\n', raw: false })
+    expect(await tabs.save()).toBe(true)
+    expect(backend.files.get('/a.md')!.text).toBe('#   A\n\nRecovered.\n')
+    expect(tabs.active!.banner).toBeNull()
+    type('x')
+    await tabs.autosave(tabs.active!.id)
+    expect(backend.saves).toEqual(['/a.md', '/a.md'])
+  })
+
+  test('a draft of a file that cannot open comes back in a new tab', async () => {
+    await tabs.recover({ path: '/gone.md', text: 'Lost text\n', raw: false })
+    expect(tabs.active!.path).toBeNull()
+    expect(docText()).toContain('Lost text')
+    expect(tabs.active!.dirty).toBe(true)
+    chosenPath = '/kept.md'
+    expect(await tabs.save()).toBe(true)
+    expect(tabs.active!.banner).toBeNull()
+    expect(tabs.active!.recovered).toBe(false)
+  })
+
+  test('a raw draft comes back in raw mode', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRaw edit.\n', raw: true })
+    expect(tabs.active!.rawText).toBe('# A\n\nRaw edit.\n')
+    tabs.leaveRaw()
+    expect(docText()).toContain('Raw edit.')
+  })
+
+  test('a recovered draft keeps its hidden text, also in a new tab', async () => {
+    const text = '# A\n\nSee [x].\n\n[x]: https://example.com\n'
+    await tabs.recover({ path: '/a.md', text, raw: false })
+    await tabs.recover({ path: '/a.md', text: text.replace('See', 'Look at'), raw: false })
+    expect(tabs.drafts().map((d) => d.text)).toEqual([text, text.replace('See', 'Look at')])
+  })
+
+  test('a large draft comes back in raw mode, and the block map does not read it', async () => {
+    const text = '# A\n\n' + 'a'.repeat(LARGE_TEXT) + '\n'
+    await tabs.recover({ path: '/a.md', text, raw: false })
+    expect(tabs.active!.rawText).toBe(text)
+    expect(reads).not.toContain(text)
+  })
+
+  test('two drafts of the same file both come back', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nFirst window.\n', raw: false })
+    await tabs.recover({ path: '/a.md', text: '# A\n\nSecond window.\n', raw: false })
+    expect(tabs.tabs.map((t) => t.path)).toEqual(['/a.md', null])
+    expect(docText()).toContain('Second window.')
+    tabs.activate(tab('/a.md').id)
+    expect(docText()).toContain('First window.')
+  })
+
+  test('Load from disk replaces a recovered draft, and auto-save works again', async () => {
+    await tabs.recover({ path: '/a.md', text: '# A\n\nRecovered.\n', raw: false })
+    await tabs.changed('/a.md', backend.write('/a.md', '# A\n\nTheirs.\n'))
+    await tabs.loadFromDisk(tab('/a.md').id)
+    type('x')
+    await tabs.autosave(tab('/a.md').id)
+    expect(backend.files.get('/a.md')!.text).toBe('# xA\n\nTheirs.\n')
+  })
+
+  test('a raw-only file auto-saves after Keep mine', async () => {
+    backend.write('/broken.md', '# Broken\n\nBREAK_THE_BLOCK_MAP\n')
+    await tabs.open('/broken.md')
+    tabs.setRawText('mine\nBREAK_THE_BLOCK_MAP\n')
+    await tabs.changed('/broken.md', backend.write('/broken.md', 'theirs\n'))
+    await tabs.keepMine(tab('/broken.md').id)
+    await tabs.autosave(tab('/broken.md').id)
+    expect(backend.files.get('/broken.md')!.text).toBe('mine\nBREAK_THE_BLOCK_MAP\n')
+  })
+
+  test('a closed tab is skipped', async () => {
+    await tabs.open('/a.md')
+    const id = tab('/a.md').id
+    await tabs.close(id, cancel)
+    await tabs.autosave(id)
+    expect(backend.saves).toEqual([])
   })
 })
 
@@ -387,6 +570,18 @@ describe('changes on disk', () => {
     expect(backend.files.get('/a.md')!.text).toContain('Mine')
   })
 
+  test('Keep mine works when the file on disk became too large to open', async () => {
+    await tabs.open('/a.md')
+    type('Mine ')
+    const version = backend.write('/a.md', 'Theirs, very large.\n')
+    backend.tooLarge.add('/a.md')
+    await tabs.changed('/a.md', version)
+    await tabs.keepMine(tab('/a.md').id)
+    expect(tab('/a.md').banner).toBeNull()
+    expect(await tabs.save()).toBe(true)
+    expect(backend.files.get('/a.md')!.text).toContain('Mine')
+  })
+
   test('Load from disk: the edits are replaced by the file on disk', async () => {
     await tabs.open('/a.md')
     type('Mine ')
@@ -494,12 +689,6 @@ describe('new tab', () => {
     tabs.newTab()
     typeAtStart('x')
     expect(await tabs.close(tabs.active!.id, cancel)).toBe(false)
-  })
-
-  test('the session does not list a new tab without a file', async () => {
-    await tabs.open('/a.md')
-    tabs.newTab()
-    expect(tabs.session()).toEqual({ paths: ['/a.md'], active: null })
   })
 })
 
@@ -622,12 +811,92 @@ describe('a file that the block map cannot read', () => {
   })
 })
 
-describe('session', () => {
-  test('the session lists the open files and the active file', async () => {
+describe('a large file', () => {
+  // One long paragraph: the parse is fast in the tests that show it as a document.
+  const large = '# Big\n\n' + 'a'.repeat(LARGE_TEXT) + '\n'
+  const parsed = (text: string) => reads.includes(text)
+
+  test('opens in raw mode with a message, and the block map does not read it', async () => {
+    backend.write('/big.md', large)
+    await tabs.open('/big.md')
+    expect(tabs.active?.rawText).toBe(large)
+    expect(tabs.active?.banner).toBe('large')
+    expect(parsed(large)).toBe(false)
+  })
+
+  test('a file of LARGE_TEXT characters still opens as a document', async () => {
+    const limit = 'a'.repeat(LARGE_TEXT)
+    backend.write('/limit.md', limit)
+    await tabs.open('/limit.md')
+    expect(tabs.active?.rawText).toBeNull()
+    expect(tabs.active?.banner).toBeNull()
+  })
+
+  test('a save writes the source exactly, and does not parse it', async () => {
+    backend.write('/big.md', large)
+    await tabs.open('/big.md')
+    tabs.setRawText(large + 'More.\n')
+    expect(await tabs.save()).toBe(true)
+    expect(backend.files.get('/big.md')!.text).toBe(large + 'More.\n')
+    expect(parsed(large + 'More.\n')).toBe(false)
+    expect(tabs.active?.banner).toBe('large')
+  })
+
+  test('"Show as Document" parses it and removes the message', async () => {
+    backend.write('/big.md', large)
+    await tabs.open('/big.md')
+    tabs.leaveRaw()
+    expect(tabs.active?.rawText).toBeNull()
+    expect(tabs.active?.banner).toBeNull()
+    expect(docText()).toBe('Big' + 'a'.repeat(LARGE_TEXT))
+  })
+
+  test('after "Show as Document", a change on disk keeps the document', async () => {
+    backend.write('/big.md', large)
+    await tabs.open('/big.md')
+    tabs.leaveRaw()
+    const version = backend.write('/big.md', large + '\nChanged.\n')
+    await tabs.changed('/big.md', version)
+    expect(tabs.active?.rawText).toBeNull()
+    expect(docText()).toBe('Big' + 'a'.repeat(LARGE_TEXT) + 'Changed.')
+  })
+
+  test('a document that becomes large on disk keeps its undo history for "Show as Document"', async () => {
     await tabs.open('/a.md')
-    await tabs.open('/b.md')
-    tabs.activate(tab('/a.md').id)
-    expect(tabs.session()).toEqual({ paths: ['/a.md', '/b.md'], active: '/a.md' })
+    type('Mine ')
+    const version = backend.write('/a.md', large)
+    await tabs.changed('/a.md', version)
+    await tabs.loadFromDisk(tab('/a.md').id)
+    expect(tabs.active?.banner).toBe('large')
+    expect(parsed(large)).toBe(false)
+    tabs.leaveRaw()
+    expect(docText()).toBe('Big' + 'a'.repeat(LARGE_TEXT))
+    // Undo gives back the text from before the reload, with the edit.
+    undo(view.state, view.dispatch)
+    expect(docText()).toContain('Mine')
+  })
+
+  test('a large file that changes again on disk still keeps the undo history', async () => {
+    await tabs.open('/a.md')
+    type('Mine ')
+    await tabs.loadFromDisk(tab('/a.md').id)
+    backend.write('/a.md', large)
+    await tabs.changed('/a.md', backend.write('/a.md', large))
+    await tabs.changed('/a.md', backend.write('/a.md', large + '\nMore.\n'))
+    expect(tabs.active?.rawText).toBe(large + '\nMore.\n')
+    tabs.leaveRaw()
+    undo(view.state, view.dispatch)
+    undo(view.state, view.dispatch)
+    expect(docText()).toContain('Mine')
+  })
+
+  test('a document that becomes large on disk reloads in raw mode', async () => {
+    await tabs.open('/a.md')
+    const version = backend.write('/a.md', large)
+    await tabs.changed('/a.md', version)
+    expect(tabs.active?.rawText).toBe(large)
+    expect(tabs.active?.banner).toBe('large')
+    expect(parsed(large)).toBe(false)
   })
 })
 

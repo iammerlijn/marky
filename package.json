@@ -11,12 +11,14 @@
     "build": "vite build",
     "tauri": "tauri",
     "test:visual": "tests/visual/run.sh",
+    "bench": "dev/bench.sh",
     "test:e2e": "wdio run tests/e2e/wdio.conf.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.0",
     "@fontsource/inter": "^5.3.0",
@@ -28,29 +30,33 @@
     "mermaid": "^12.3.0",
     "prosemirror-view": "^1.44.0",
     "remark-frontmatter": "^5.0.0",
-    "remark-gfm": "^4.0.1",
-    "remark-parse": "^11.0.0",
     "shiki": "^4.6.0",
-    "unified": "^11.0.5",
+    "vite": "^8.3.8",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tauri-apps/cli": "^2.12.6",
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.10",
-    "@wdio/cli": "^10.1.0",
-    "@wdio/globals": "^10.1.0",
-    "@wdio/local-runner": "^10.1.0",
-    "@wdio/mocha-framework": "^10.1.0",
-    "@wdio/spec-reporter": "^10.1.0",
+    "@wdio/cli": "^10.2.0",
+    "@wdio/globals": "^10.2.0",
+    "@wdio/local-runner": "^10.2.0",
+    "@wdio/mocha-framework": "^10.2.0",
+    "@wdio/spec-reporter": "^10.2.0",
     "diff": "^9.0.0",
     "happy-dom": "^21.0.4",
-    "svelte": "^5.59.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
     "vitest": "^5.1.1",
-    "webdriverio": "^10.1.0"
+    "webdriverio": "^10.2.0"
+  },
+  "overrides": {
+    "archiver": {
+      "readdir-glob": "^4.0.0"
+    },
+    "mocha": {
+      "glob": "^14.0.2",
+      "minimatch": "^11.0.1"
+    }
   }
 }

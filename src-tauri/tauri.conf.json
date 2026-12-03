@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Marky",
-  "version": "0.1.0",
-  "identifier": "nl.marky.Marky",
+  "version": "1.1.0",
+  "identifier": "io.github.iammerlijn.Marky",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: https:; font-src 'self' data:"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: https:; font-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'"
     }
   },
   "bundle": {
@@ -36,6 +36,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "fileAssociations": [
       {
         "ext": [
@@ -48,5 +51,13 @@
         "mimeType": "text/markdown"
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY2QzJFRTRDMDVBNzQ4MkEKUldRcVNLY0ZUTzdDOWlETzVnYi9lbWdORU9VTWw3Zml1anU3MGsrbFJhYk9FaVJQU3VZRms5NVcK",
+      "endpoints": [
+        "https://github.com/iammerlijn/marky/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

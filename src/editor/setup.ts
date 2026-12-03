@@ -19,10 +19,17 @@ import type { Markdown } from '../markdown/preserve'
 import { boxDrawing } from './plugins/boxdrawing'
 import { codeblock } from './plugins/codeblock'
 import { collapsible } from './plugins/collapsible'
+import { find } from './plugins/find'
 import { frontmatter } from './plugins/frontmatter'
+import { images } from './plugins/images'
+import { links } from './plugins/links'
 import { outline } from './plugins/outline'
+import { paste } from './plugins/paste'
+import { places } from './plugins/places'
 import { placeholder } from './plugins/placeholder'
 import { slash } from './plugins/slash'
+import { tasks } from './plugins/tasks'
+import { withTableSelection } from './plugins/tables'
 
 // Serializer settings that gave the fewest changes in the fidelity test.
 const stringifyOptions = {
@@ -54,7 +61,7 @@ export async function createEditor(root: HTMLElement, text = '', onDocChange = (
       ctx.set(remarkGFMPlugin.options.key, { tablePipeAlign: false })
     })
     .use(commonmark)
-    .use(gfm)
+    .use(withTableSelection(gfm))
     .use(history)
     .use(frontmatter)
     .use(collapsible)
@@ -62,7 +69,13 @@ export async function createEditor(root: HTMLElement, text = '', onDocChange = (
     .use(slash)
     .use(placeholder)
     .use(boxDrawing)
+    .use(images)
+    .use(tasks)
+    .use(links)
     .use(outline)
+    .use(places)
+    .use(find)
+    .use(paste)
     .use(docChange(onDocChange))
     .create()
 }

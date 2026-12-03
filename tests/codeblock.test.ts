@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 // Code blocks and Mermaid.
 import { EditorState, TextSelection } from '@milkdown/kit/prose/state'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { loaders, WORKER_IDLE_MS, workerTokenizer } from '../src/editor/plugins/codeblock'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { applyTheme } from '../src/app/theme'
+import {
+  loaders,
+  MAX_DIAGRAM_CHARS,
+  MAX_DIAGRAM_EDGES,
+  MAX_HIGHLIGHT_CHARS,
+  WORKER_IDLE_MS,
+  workerTokenizer,
+} from '../src/editor/plugins/codeblock'
 import { open, type OpenDoc } from './helpers'
 
 let doc: OpenDoc
@@ -31,6 +39,22 @@ describe('code blocks', () => {
     view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
     expect(view.state.doc.firstChild!.textContent).toBe('  x')
     expect(doc.save().text).toBe('```js\n  x\n```\n')
+  })
+
+  test('only the block with the anchor of the selection gets is-editing', async () => {
+    doc = await open('Above.\n\n```mermaid\ngraph TD\n```\n\nBelow.\n')
+    const { view } = doc
+    const block = blocks()[0]
+    const inside = 10
+    const below = view.state.doc.content.size - 2
+    // A drag from below into the block: the source stays hidden, so the text does not move.
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, below, inside)))
+    expect(block.classList.contains('is-editing')).toBe(false)
+    // The cursor in the block, and a selection from the block to below it.
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, inside)))
+    expect(block.classList.contains('is-editing')).toBe(true)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, inside, below)))
+    expect(block.classList.contains('is-editing')).toBe(true)
   })
 
   test('a known language gets highlighted, without a change to the document', async () => {
@@ -137,6 +161,20 @@ describe('code blocks', () => {
     expect(doc.view.dom.querySelectorAll('.code-block code span[style]')).toHaveLength(0)
     expect(blocks()[0].querySelector('code')!.textContent).toBe('some code')
   })
+
+  test('a code block longer than MAX_HIGHLIGHT_CHARS shows plain code, and a block at the limit is highlighted', async () => {
+    const original = loaders.tokenize
+    const requested: number[] = []
+    loaders.tokenize = async (code) => (requested.push(code.length), [])
+    try {
+      const code = (length: number) => '```ts\n' + 'x'.repeat(length) + '\n```\n'
+      doc = await open(code(MAX_HIGHLIGHT_CHARS + 1) + '\n' + code(MAX_HIGHLIGHT_CHARS))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(requested).toEqual([MAX_HIGHLIGHT_CHARS])
+    } finally {
+      loaders.tokenize = original
+    }
+  })
 })
 
 describe('highlight worker', () => {
@@ -205,19 +243,27 @@ describe('mermaid', () => {
   let loads = 0
   const themes: string[] = []
   let render: (id: string, source: string) => Promise<{ svg: string }>
+  let configs: { maxTextSize?: number; maxEdges?: number; suppressErrorRendering?: boolean }[] = []
+  let renders = 0
   const original = loaders.mermaid
 
   beforeEach(() => {
     loads = 0
+    renders = 0
+    configs = []
     themes.length = 0
     render = async (_id, source) => {
+      renders++
       if (source.includes('bad')) throw new Error('Parse error on line 2')
       return { svg: `<svg data-source="${source.length}"></svg>` }
     }
     loaders.mermaid = async () => {
       loads++
       return {
-        initialize: (config: { theme: string }) => themes.push(config.theme),
+        initialize: (config: { theme: string; maxTextSize: number; maxEdges: number; suppressErrorRendering: boolean }) => {
+          themes.push(config.theme)
+          configs.push(config)
+        },
         render: (id: string, source: string) => render(id, source),
       } as never
     }
@@ -261,6 +307,36 @@ describe('mermaid', () => {
     expect(blocks()[0].querySelector('.mermaid-diagram svg')).not.toBeNull()
   })
 
+  test('a diagram longer than MAX_DIAGRAM_CHARS shows a message and is not drawn', async () => {
+    const source = 'graph TD\n' + '  A --> B\n'.repeat(MAX_DIAGRAM_CHARS / 10)
+    doc = await open('```mermaid\n' + source + '```\n')
+    const error = blocks()[0].querySelector<HTMLElement>('.mermaid-error')!
+    await vi.waitFor(() => expect(error.hidden).toBe(false))
+    expect(error.textContent).toBe(
+      `This diagram is too large to draw (${(source.length - 1).toLocaleString('en-US')} characters). Marky draws diagrams up to ${MAX_DIAGRAM_CHARS.toLocaleString('en-US')} characters.`,
+    )
+    expect(renders).toBe(0)
+    expect(loads).toBe(0)
+    // The source stays in the code block.
+    expect(blocks()[0].querySelector('code')!.textContent).toBe(source.slice(0, -1))
+  })
+
+  test('a diagram with too many edges shows the limit of Marky', async () => {
+    render = async () => {
+      throw new Error('Edge limit exceeded. 500 edges found, but the limit is 500.')
+    }
+    doc = await open('```mermaid\ngraph TD\n  A --> B\n```\n')
+    const error = blocks()[0].querySelector<HTMLElement>('.mermaid-error')!
+    await vi.waitFor(() => expect(error.hidden).toBe(false))
+    expect(error.textContent).toBe(`This diagram has too many edges to draw. Marky draws diagrams up to ${MAX_DIAGRAM_EDGES} edges.`)
+  })
+
+  test('Mermaid gets the limits, and does not draw its error picture in the page', async () => {
+    doc = await open('```mermaid\ngraph TD\n  A --> B\n```\n')
+    await vi.waitFor(() => expect(configs).toHaveLength(1))
+    expect(configs[0]).toMatchObject({ maxTextSize: MAX_DIAGRAM_CHARS, maxEdges: MAX_DIAGRAM_EDGES, suppressErrorRendering: true })
+  })
+
   test('a change between light and dark mode renders the diagram again', async () => {
     // A color scheme that the test can change.
     const media = { matches: false, listeners: new Set<() => void>() }
@@ -276,5 +352,16 @@ describe('mermaid', () => {
     media.matches = true
     media.listeners.forEach((listener) => listener())
     await vi.waitFor(() => expect(themes).toEqual(['neutral', 'dark']))
+  })
+
+  test('a change of the chosen theme renders the diagram again', async () => {
+    // The chosen theme is on <html>: remove it after the test.
+    onTestFinished(() => applyTheme('system'))
+    doc = await open('```mermaid\ngraph TD\n  A --> B\n```\n')
+    await vi.waitFor(() => expect(themes).toEqual(['neutral']))
+    applyTheme('dark')
+    await vi.waitFor(() => expect(themes).toEqual(['neutral', 'dark']))
+    applyTheme('light')
+    await vi.waitFor(() => expect(themes).toEqual(['neutral', 'dark', 'neutral']))
   })
 })
