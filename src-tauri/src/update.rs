@@ -7,6 +7,7 @@
 // After the install, Marky asks to restart. The restart closes the windows as Cmd+Q does, so each
 // window asks about its unsaved changes (restart() in lib.rs). With "Later", the new version
 // opens at the next start.
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::AppHandle;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -14,6 +15,9 @@ use tauri_plugin_updater::UpdaterExt;
 
 // One check at a time: the check at start and the checks of the menu item.
 static CHECKING: AtomicBool = AtomicBool::new(false);
+// The version that is installed but waits for a restart ("Later"). This process is still the
+// old version, so a new check would offer the same update again.
+static INSTALLED: OnceLock<String> = OnceLock::new();
 
 // `manual`: the user chose "Check for Updates…". Then Marky also tells when there is no update
 // and when the check fails. The check at start says nothing then (offline, or no release).
@@ -56,6 +60,10 @@ fn message(app: &AppHandle, text: &str) {
 }
 
 async fn check(app: &AppHandle, manual: bool) -> tauri_plugin_updater::Result<()> {
+    if let Some(version) = INSTALLED.get() {
+        ask_restart(app, version);
+        return Ok(());
+    }
     let Some(update) = app.updater()?.check().await? else {
         if manual {
             message(
@@ -94,11 +102,16 @@ async fn check(app: &AppHandle, manual: bool) -> tauri_plugin_updater::Result<()
             .blocking_show();
         return Ok(());
     }
+    let _ = INSTALLED.set(update.version.clone());
+    ask_restart(app, &update.version);
+    Ok(())
+}
+
+fn ask_restart(app: &AppHandle, version: &str) {
     let restart = app
         .dialog()
         .message(format!(
-            "Marky {} is installed. Restart Marky to use it.",
-            update.version
+            "Marky {version} is installed. Restart Marky to use it."
         ))
         .title("Update Marky")
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -109,5 +122,4 @@ async fn check(app: &AppHandle, manual: bool) -> tauri_plugin_updater::Result<()
     if restart {
         crate::restart(app);
     }
-    Ok(())
 }

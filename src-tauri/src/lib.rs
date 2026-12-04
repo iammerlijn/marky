@@ -394,7 +394,6 @@ pub fn run() {
             {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
-                update::check_in_background(app.handle(), false);
             }
             let config = app.path().app_config_dir()?;
             app.manage(Grants::load(config.join("grants.json")));
@@ -403,6 +402,9 @@ pub fn run() {
             app.set_theme(settings::native_theme(loaded.theme));
             #[cfg(target_os = "macos")]
             app.set_menu(menu::build(app.handle())?)?;
+            // After the menu: the check turns off "Check for Updates…" while it runs.
+            #[cfg(target_os = "macos")]
+            update::check_in_background(app.handle(), false);
             // Quit from the Dock uses the same path as Cmd+Q.
             #[cfg(target_os = "macos")]
             terminate::install(app.handle());
