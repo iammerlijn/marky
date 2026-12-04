@@ -142,9 +142,19 @@ export class BodySelection extends Selection {
     return other instanceof BodySelection
   }
 
+  // Undo gives back this selection, not a TextSelection without the dividers at the ends.
+  getBookmark() {
+    return bodyBookmark
+  }
+
   toJSON() {
     return { type: 'body' }
   }
+}
+
+const bodyBookmark = {
+  map: () => bodyBookmark,
+  resolve: (doc: Node): Selection => (hasBody(doc) ? new BodySelection(doc) : Selection.atStart(doc)),
 }
 
 const hasBody = (doc: Node) => doc.firstChild?.type.name === 'frontmatter' && doc.childCount > 1
@@ -156,6 +166,13 @@ export const selectBody: Command = (state, dispatch) => {
   return true
 }
 
-const selectAll = $prose(() => new Plugin({ props: { handleKeyDown: keydownHandler({ 'Mod-a': selectBody }) } }))
+// Enter on the body: delete it first, then Enter splits the empty paragraph, as for the
+// AllSelection. Without this, Enter adds a paragraph after the selection and keeps the body.
+const deleteBody: Command = (state, dispatch) => {
+  if (state.selection instanceof BodySelection) dispatch?.(state.tr.deleteSelection())
+  return false
+}
+
+const selectAll = $prose(() => new Plugin({ props: { handleKeyDown: keydownHandler({ 'Mod-a': selectBody, Enter: deleteBody }) } }))
 
 export const frontmatter = [remarkYaml, frontmatterNode, frontmatterView, selectAll].flat()

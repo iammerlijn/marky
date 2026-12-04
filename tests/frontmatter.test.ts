@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 // Front matter.
+import { undo } from '@milkdown/kit/prose/history'
 import { AllSelection } from '@milkdown/kit/prose/state'
 import { afterEach, describe, expect, test } from 'vitest'
 import { fieldsOf, setField } from '../src/editor/plugins/fields'
+import { BodySelection } from '../src/editor/plugins/frontmatter'
 import { open, type OpenDoc } from './helpers'
 
 describe('fields', () => {
@@ -135,6 +137,23 @@ describe('in the editor', () => {
     expect(node.firstChild!.type.name).toBe('frontmatter')
     expect(node.lastChild!.type.name).toBe('paragraph')
     expect(selection.$head.parent.type.name).toBe('paragraph')
+  })
+
+  test('Enter after select all replaces the body', async () => {
+    doc = await open(text)
+    selectAll()
+    doc.view.someProp('handleKeyDown', (f) => f(doc.view, new KeyboardEvent('keydown', { key: 'Enter' })))
+    const node = doc.view.state.doc
+    expect(node.firstChild!.type.name).toBe('frontmatter')
+    expect(node.textBetween(node.firstChild!.nodeSize, node.content.size)).toBe('')
+  })
+
+  test('undo after a delete selects the body again, with its dividers', async () => {
+    doc = await open('---\ntitle: Plan\n---\n\n***\n\nText.\n\n***\n')
+    selectAll()
+    doc.view.dispatch(doc.view.state.tr.deleteSelection())
+    undo(doc.view.state, doc.view.dispatch)
+    expect(doc.view.state.selection).toBeInstanceOf(BodySelection)
   })
 
   test('select all in a document with only front matter selects all', async () => {
