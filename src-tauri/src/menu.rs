@@ -30,9 +30,26 @@ pub const FIND: [(&str, &str, &str); 2] = [
 pub const QUIT: &str = "quit";
 // Opens the settings window (lib.rs). Linux: Ctrl+, in the page (src/app/keys.ts).
 pub const SETTINGS: &str = "settings";
+// Looks for a newer version of Marky (update.rs).
+pub const CHECK_UPDATES: &str = "check-updates";
+const CHECK_UPDATES_LABEL: &str = "Check for Updates…";
+
+// While a check or a download runs, the item is off and shows `busy`.
+pub fn show_busy<R: Runtime>(app: &AppHandle<R>, busy: Option<&str>) {
+    let item = app
+        .menu()
+        .and_then(|menu| menu.items().ok()?.first()?.as_submenu()?.get(CHECK_UPDATES))
+        .and_then(|item| item.as_menuitem().cloned());
+    if let Some(item) = item {
+        let _ = item.set_text(busy.unwrap_or(CHECK_UPDATES_LABEL));
+        let _ = item.set_enabled(busy.is_none());
+    }
+}
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let check_updates =
+        MenuItem::with_id(app, CHECK_UPDATES, CHECK_UPDATES_LABEL, true, None::<&str>)?;
     // Not the default quit item: it ends the app at once, without the unsaved-changes check of
     // the windows. See quit() in lib.rs.
     let quit = MenuItem::with_id(app, QUIT, "Quit Marky", true, Some("CmdOrCtrl+Q"))?;
@@ -40,6 +57,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .about(Some(crate::about::metadata(crate::about::about(
             app.package_info(),
         ))))
+        .item(&check_updates)
         .separator()
         .item(&settings)
         .separator()
@@ -114,9 +132,14 @@ mod tests {
             items[0].as_predefined_menuitem().is_some(),
             "About Marky is the first item"
         );
-        // Settings… is below About, after a separator.
-        assert_eq!(items[2].id(), super::SETTINGS);
-        assert_eq!(items[2].as_menuitem().unwrap().text().unwrap(), "Settings…");
+        // Check for Updates… is below About. Settings… is below it, after a separator.
+        assert_eq!(items[1].id(), super::CHECK_UPDATES);
+        assert_eq!(
+            items[1].as_menuitem().unwrap().text().unwrap(),
+            "Check for Updates…"
+        );
+        assert_eq!(items[3].id(), super::SETTINGS);
+        assert_eq!(items[3].as_menuitem().unwrap().text().unwrap(), "Settings…");
         assert!(marky.get(super::QUIT).is_some());
         // "Warn Before Quitting" moved to the settings window.
         assert!(marky.get("warn-before-quit").is_none());
