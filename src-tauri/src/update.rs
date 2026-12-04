@@ -1,9 +1,9 @@
 // macOS: at start and with "Check for Updates…" (menu.rs), look for a newer release (the
-// `latest.json` of the GitHub releases, see tauri.conf.json). When there is one, download it,
-// ask the user, then install it. The plugin checks the update with the public key in
+// `latest.json` of the GitHub releases, see tauri.conf.json). When there is one, ask the user,
+// then download and install it. The plugin checks the update with the public key in
 // tauri.conf.json, not with an Apple signature.
-// The download comes before the question: then "Install" acts at once. A download after the
-// click gave no sign, and a quit during it lost the update, so Marky asked again at the next start.
+// During the download the menu item says "Downloading Update…". A quit during the download
+// stops the update: Marky asks again at the next start.
 // After the install, Marky asks to restart. The restart closes the windows as Cmd+Q does, so each
 // window asks about its unsaved changes (restart() in lib.rs). With "Later", the new version
 // opens at the next start.
@@ -33,7 +33,7 @@ pub fn check_in_background(app: &AppHandle, manual: bool) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        crate::menu::show_checking(&app, true);
+        crate::menu::show_busy(&app, Some("Checking for Updates…"));
         if let Err(error) = check(&app, manual).await {
             eprintln!("marky: update check failed: {error}");
             if manual {
@@ -43,7 +43,7 @@ pub fn check_in_background(app: &AppHandle, manual: bool) {
                     .blocking_show();
             }
         }
-        crate::menu::show_checking(&app, false);
+        crate::menu::show_busy(&app, None);
         CHECKING.store(false, Ordering::Relaxed);
     });
 }
@@ -68,7 +68,6 @@ async fn check(app: &AppHandle, manual: bool) -> tauri_plugin_updater::Result<()
         }
         return Ok(());
     };
-    let bytes = update.download(|_, _| {}, || {}).await?;
     let install = app
         .dialog()
         .message(format!(
@@ -84,10 +83,13 @@ async fn check(app: &AppHandle, manual: bool) -> tauri_plugin_updater::Result<()
     if !install {
         return Ok(());
     }
-    if let Err(error) = update.install(bytes) {
+    crate::menu::show_busy(app, Some("Downloading Update…"));
+    if let Err(error) = update.download_and_install(|_, _| {}, || {}).await {
         eprintln!("marky: update install failed: {error}");
         app.dialog()
-            .message(format!("Marky could not install the update.\n\n{error}"))
+            .message(format!(
+                "Marky could not download or install the update.\n\n{error}"
+            ))
             .kind(MessageDialogKind::Error)
             .blocking_show();
         return Ok(());

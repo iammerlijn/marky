@@ -34,20 +34,15 @@ pub const SETTINGS: &str = "settings";
 pub const CHECK_UPDATES: &str = "check-updates";
 const CHECK_UPDATES_LABEL: &str = "Check for Updates…";
 
-// While a check runs, the item is off and says so.
-pub fn show_checking<R: Runtime>(app: &AppHandle<R>, checking: bool) {
+// While a check or a download runs, the item is off and shows `busy`.
+pub fn show_busy<R: Runtime>(app: &AppHandle<R>, busy: Option<&str>) {
     let item = app
         .menu()
         .and_then(|menu| menu.items().ok()?.first()?.as_submenu()?.get(CHECK_UPDATES))
         .and_then(|item| item.as_menuitem().cloned());
     if let Some(item) = item {
-        let label = if checking {
-            "Checking for Updates…"
-        } else {
-            CHECK_UPDATES_LABEL
-        };
-        let _ = item.set_text(label);
-        let _ = item.set_enabled(!checking);
+        let _ = item.set_text(busy.unwrap_or(CHECK_UPDATES_LABEL));
+        let _ = item.set_enabled(busy.is_none());
     }
 }
 
