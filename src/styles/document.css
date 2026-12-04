@@ -454,8 +454,11 @@ body {
   background: color-mix(in srgb, var(--accent) 25%, transparent) !important;
 }
 
-/* Front matter: a properties panel above the document. */
+/* Front matter: a properties panel above the document. Its text is not part of a text selection:
+   WebKit paints no selection that starts in the panel, so Shift+Cmd+Up selected nothing. */
 .ProseMirror .frontmatter {
+  -webkit-user-select: none;
+  user-select: none;
   display: grid;
   gap: 2px;
   margin: 0 0 24px;
@@ -477,6 +480,8 @@ body {
 }
 .frontmatter input:not([type='checkbox']),
 .frontmatter textarea {
+  -webkit-user-select: text;
+  user-select: text;
   width: 100%;
   box-sizing: border-box;
   font: inherit;
