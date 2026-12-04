@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // Front matter.
+import { AllSelection } from '@milkdown/kit/prose/state'
 import { afterEach, describe, expect, test } from 'vitest'
 import { fieldsOf, setField } from '../src/editor/plugins/fields'
 import { open, type OpenDoc } from './helpers'
@@ -102,5 +103,23 @@ describe('in the editor', () => {
     doc = await open(complex)
     expect(doc.view.dom.querySelector('.frontmatter textarea')).not.toBeNull()
     expect(doc.save()).toEqual({ text: complex, changed: false })
+  })
+
+  // WebKit paints no selection that starts before the panel, so Cmd+A did not show a selection.
+  test('select all selects the text below the panel', async () => {
+    doc = await open(text)
+    const { view } = doc
+    view.someProp('handleKeyDown', (f) => f(view, new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })))
+    const { selection } = view.state
+    expect(selection.from).toBe(view.state.doc.firstChild!.nodeSize + 1)
+    expect(selection.to).toBe(view.state.doc.content.size - 1)
+    expect(view.state.doc.textBetween(selection.from, selection.to, '|')).toBe('Body|Text.')
+  })
+
+  test('select all in a document with only front matter selects all', async () => {
+    doc = await open('---\ntitle: Plan\n---\n')
+    const { view } = doc
+    view.someProp('handleKeyDown', (f) => f(view, new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })))
+    expect(view.state.selection).toBeInstanceOf(AllSelection)
   })
 })

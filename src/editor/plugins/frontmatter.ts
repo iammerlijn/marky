@@ -1,8 +1,11 @@
 // Front matter: YAML between `---` lines shows as a panel
 // above the document. A front matter that you do not edit keeps its original text (preserve.ts).
+import { keydownHandler } from '@milkdown/kit/prose/keymap'
 import type { Node } from '@milkdown/kit/prose/model'
+import type { Command } from '@milkdown/kit/prose/state'
+import { Plugin, TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView, NodeView } from '@milkdown/kit/prose/view'
-import { $node, $remark, $view } from '@milkdown/kit/utils'
+import { $node, $prose, $remark, $view } from '@milkdown/kit/utils'
 import remarkFrontmatter from 'remark-frontmatter'
 import { fieldsOf, setField } from './fields'
 
@@ -114,4 +117,17 @@ class FrontmatterView implements NodeView {
 
 export const frontmatterView = $view(frontmatterNode, () => (node, view, getPos) => new FrontmatterView(node, view, getPos))
 
-export const frontmatter = [remarkYaml, frontmatterNode, frontmatterView].flat()
+// Cmd+A selects the text below the panel. WebKit paints no selection that starts before the
+// panel, so the select all of ProseMirror (from the start of the document) showed nothing. A
+// document with only front matter keeps that select all.
+export const selectText: Command = (state, dispatch) => {
+  const { doc } = state
+  const first = doc.firstChild
+  if (first?.type.name !== 'frontmatter' || doc.childCount === 1) return false
+  dispatch?.(state.tr.setSelection(TextSelection.between(doc.resolve(first.nodeSize), doc.resolve(doc.content.size))))
+  return true
+}
+
+const selectAll = $prose(() => new Plugin({ props: { handleKeyDown: keydownHandler({ 'Mod-a': selectText }) } }))
+
+export const frontmatter = [remarkYaml, frontmatterNode, frontmatterView, selectAll].flat()
