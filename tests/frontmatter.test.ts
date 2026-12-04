@@ -106,20 +106,40 @@ describe('in the editor', () => {
   })
 
   // WebKit paints no selection that starts before the panel, so Cmd+A did not show a selection.
-  test('select all selects the text below the panel', async () => {
+  const selectAll = () => doc.view.someProp('handleKeyDown', (f) => f(doc.view, new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })))
+
+  test('select all selects all blocks below the panel', async () => {
     doc = await open(text)
-    const { view } = doc
-    view.someProp('handleKeyDown', (f) => f(view, new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })))
-    const { selection } = view.state
-    expect(selection.from).toBe(view.state.doc.firstChild!.nodeSize + 1)
-    expect(selection.to).toBe(view.state.doc.content.size - 1)
-    expect(view.state.doc.textBetween(selection.from, selection.to, '|')).toBe('Body|Text.')
+    selectAll()
+    const { selection, doc: node } = doc.view.state
+    expect(selection.from).toBe(node.firstChild!.nodeSize)
+    expect(selection.to).toBe(node.content.size)
+  })
+
+  test('select all includes a divider at the start and the end of the body', async () => {
+    const dividers = '---\ntitle: Plan\n---\n\n***\n\nText.\n\n***\n'
+    doc = await open(dividers)
+    selectAll()
+    const { selection, doc: node } = doc.view.state
+    expect(node.child(1).type.name).toBe('hr')
+    expect(node.lastChild!.type.name).toBe('hr')
+    expect(selection.content().content.childCount).toBe(3)
+  })
+
+  test('delete after select all keeps the front matter and an empty paragraph', async () => {
+    doc = await open(text)
+    selectAll()
+    doc.view.dispatch(doc.view.state.tr.deleteSelection())
+    const { selection, doc: node } = doc.view.state
+    expect(node.childCount).toBe(2)
+    expect(node.firstChild!.type.name).toBe('frontmatter')
+    expect(node.lastChild!.type.name).toBe('paragraph')
+    expect(selection.$head.parent.type.name).toBe('paragraph')
   })
 
   test('select all in a document with only front matter selects all', async () => {
     doc = await open('---\ntitle: Plan\n---\n')
-    const { view } = doc
-    view.someProp('handleKeyDown', (f) => f(view, new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })))
-    expect(view.state.selection).toBeInstanceOf(AllSelection)
+    selectAll()
+    expect(doc.view.state.selection).toBeInstanceOf(AllSelection)
   })
 })
