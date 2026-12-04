@@ -438,3 +438,15 @@ test('settings: a choice of theme changes the theme at once', async ({ page }) =
   await page.keyboard.press('Shift+Tab')
   await expect(theme('System')).toBeFocused()
 })
+
+// Enter starts a new paragraph a little below the line, not half a line more (document.css).
+test('Enter puts the new paragraph close below the previous one', async ({ page }) => {
+  await page.goto('/dev/preview.html?file=empty.md')
+  await page.waitForSelector('.ProseMirror')
+  await page.locator('.ProseMirror').click()
+  await page.keyboard.type('First')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Second')
+  const [first, second] = await page.locator('.ProseMirror > p').evaluateAll((ps) => ps.map((p) => p.getBoundingClientRect()))
+  expect(second.top - first.bottom).toBe(4)
+})

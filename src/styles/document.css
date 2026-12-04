@@ -27,6 +27,12 @@ body {
 .ProseMirror > * {
   margin: 0 0 12px;
 }
+/* Enter starts a new paragraph. Two text paragraphs in a row get a gap of 4px, so that Enter moves
+   down a little more than a line break (Shift+Enter), not half a line more. The margins collapse
+   to 12px - 8px. Not for the paragraphs of box drawings and HTML blocks: they keep 12px. */
+.ProseMirror > p:not(.box-drawing, :has(> [data-type='html'])) + p:not(.box-drawing, :has(> [data-type='html'])) {
+  margin-top: -8px;
+}
 
 .ProseMirror h1,
 .ProseMirror h2,
