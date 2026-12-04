@@ -394,7 +394,7 @@ pub fn run() {
             {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
-                update::check_in_background(app.handle());
+                update::check_in_background(app.handle(), false);
             }
             let config = app.path().app_config_dir()?;
             app.manage(Grants::load(config.join("grants.json")));
@@ -412,13 +412,15 @@ pub fn run() {
             });
             Ok(())
         })
-        // The quit and settings items are for the app. Each other menu item sends its action to the
+        // The quit, settings and update items are for the app. Each other menu item sends its action to the
         // focused editor window. Cmd+W in the settings window closes it.
         .on_menu_event(|app, event| match event.id().as_ref() {
             menu::QUIT => quit(app),
             menu::SETTINGS => {
                 let _ = show_settings(app);
             }
+            #[cfg(target_os = "macos")]
+            menu::CHECK_UPDATES => update::check_in_background(app, true),
             action => {
                 let settings = app
                     .get_webview_window(SETTINGS_WINDOW)

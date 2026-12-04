@@ -1,49 +1,96 @@
-// macOS: at start, look for a newer release (the `latest.json` of the GitHub releases, see
-// tauri.conf.json). When there is one, ask the user, then download and install it. The plugin
-// checks the update with the public key in tauri.conf.json, not with an Apple signature.
+// macOS: at start and with "Check for Updates…" (menu.rs), look for a newer release (the
+// `latest.json` of the GitHub releases, see tauri.conf.json). When there is one, download it,
+// ask the user, then install it. The plugin checks the update with the public key in
+// tauri.conf.json, not with an Apple signature.
+// The download comes before the question: then "Install" acts at once. A download after the
+// click gave no sign, and a quit during it lost the update, so Marky asked again at the next start.
 // After the install, Marky asks to restart. The restart closes the windows as Cmd+Q does, so each
 // window asks about its unsaved changes (restart() in lib.rs). With "Later", the new version
 // opens at the next start.
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::AppHandle;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
-pub fn check_in_background(app: &AppHandle) {
+// One check at a time: the check at start and the checks of the menu item.
+static CHECKING: AtomicBool = AtomicBool::new(false);
+
+// `manual`: the user chose "Check for Updates…". Then Marky also tells when there is no update
+// and when the check fails. The check at start says nothing then (offline, or no release).
+pub fn check_in_background(app: &AppHandle, manual: bool) {
     // A dev build has no release to compare with.
     if cfg!(debug_assertions) {
+        if manual {
+            message(
+                app,
+                "A development build of Marky does not look for updates.",
+            );
+        }
+        return;
+    }
+    if CHECKING.swap(true, Ordering::Relaxed) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        // Offline, or no release: no message.
-        if let Err(error) = check(&app).await {
+        crate::menu::show_checking(&app, true);
+        if let Err(error) = check(&app, manual).await {
             eprintln!("marky: update check failed: {error}");
+            if manual {
+                app.dialog()
+                    .message(format!("Marky could not look for updates.\n\n{error}"))
+                    .kind(MessageDialogKind::Error)
+                    .blocking_show();
+            }
         }
+        crate::menu::show_checking(&app, false);
+        CHECKING.store(false, Ordering::Relaxed);
     });
 }
 
-async fn check(app: &AppHandle) -> tauri_plugin_updater::Result<()> {
+fn message(app: &AppHandle, text: &str) {
+    app.dialog()
+        .message(text)
+        .title("Update Marky")
+        .show(|_| {});
+}
+
+async fn check(app: &AppHandle, manual: bool) -> tauri_plugin_updater::Result<()> {
     let Some(update) = app.updater()?.check().await? else {
+        if manual {
+            message(
+                app,
+                &format!(
+                    "Marky {} is the latest version.",
+                    app.package_info().version
+                ),
+            );
+        }
         return Ok(());
     };
+    let bytes = update.download(|_, _| {}, || {}).await?;
     let install = app
         .dialog()
         .message(format!(
-            "Marky {} is available. You have {}.\n\nMarky uses the new version the next time it starts.",
+            "Marky {} is available. You have {}.",
             update.version, update.current_version
         ))
         .title("Update Marky")
-        .buttons(MessageDialogButtons::OkCancelCustom("Install".into(), "Later".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Install".into(),
+            "Later".into(),
+        ))
         .blocking_show();
     if !install {
         return Ok(());
     }
-    if let Err(error) = update.download_and_install(|_, _| {}, || {}).await {
+    if let Err(error) = update.install(bytes) {
+        eprintln!("marky: update install failed: {error}");
         app.dialog()
             .message(format!("Marky could not install the update.\n\n{error}"))
             .kind(MessageDialogKind::Error)
             .blocking_show();
-        return Err(error);
+        return Ok(());
     }
     let restart = app
         .dialog()
