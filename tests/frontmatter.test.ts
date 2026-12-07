@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 // Front matter.
+import { undo } from '@milkdown/kit/prose/history'
+import { AllSelection } from '@milkdown/kit/prose/state'
 import { afterEach, describe, expect, test } from 'vitest'
 import { fieldsOf, setField } from '../src/editor/plugins/fields'
+import { BodySelection } from '../src/editor/plugins/frontmatter'
 import { open, type OpenDoc } from './helpers'
 
 describe('fields', () => {
@@ -102,5 +105,60 @@ describe('in the editor', () => {
     doc = await open(complex)
     expect(doc.view.dom.querySelector('.frontmatter textarea')).not.toBeNull()
     expect(doc.save()).toEqual({ text: complex, changed: false })
+  })
+
+  // WebKit paints no selection that starts before the panel, so Cmd+A did not show a selection.
+  const selectAll = () => doc.view.someProp('handleKeyDown', (f) => f(doc.view, new KeyboardEvent('keydown', { key: 'a', ctrlKey: true })))
+
+  test('select all selects all blocks below the panel', async () => {
+    doc = await open(text)
+    selectAll()
+    const { selection, doc: node } = doc.view.state
+    expect(selection.from).toBe(node.firstChild!.nodeSize)
+    expect(selection.to).toBe(node.content.size)
+  })
+
+  test('select all includes a divider at the start and the end of the body', async () => {
+    const dividers = '---\ntitle: Plan\n---\n\n***\n\nText.\n\n***\n'
+    doc = await open(dividers)
+    selectAll()
+    const { selection, doc: node } = doc.view.state
+    expect(node.child(1).type.name).toBe('hr')
+    expect(node.lastChild!.type.name).toBe('hr')
+    expect(selection.content().content.childCount).toBe(3)
+  })
+
+  test('delete after select all keeps the front matter and an empty paragraph', async () => {
+    doc = await open(text)
+    selectAll()
+    doc.view.dispatch(doc.view.state.tr.deleteSelection())
+    const { selection, doc: node } = doc.view.state
+    expect(node.childCount).toBe(2)
+    expect(node.firstChild!.type.name).toBe('frontmatter')
+    expect(node.lastChild!.type.name).toBe('paragraph')
+    expect(selection.$head.parent.type.name).toBe('paragraph')
+  })
+
+  test('Enter after select all replaces the body', async () => {
+    doc = await open(text)
+    selectAll()
+    doc.view.someProp('handleKeyDown', (f) => f(doc.view, new KeyboardEvent('keydown', { key: 'Enter' })))
+    const node = doc.view.state.doc
+    expect(node.firstChild!.type.name).toBe('frontmatter')
+    expect(node.textBetween(node.firstChild!.nodeSize, node.content.size)).toBe('')
+  })
+
+  test('undo after a delete selects the body again, with its dividers', async () => {
+    doc = await open('---\ntitle: Plan\n---\n\n***\n\nText.\n\n***\n')
+    selectAll()
+    doc.view.dispatch(doc.view.state.tr.deleteSelection())
+    undo(doc.view.state, doc.view.dispatch)
+    expect(doc.view.state.selection).toBeInstanceOf(BodySelection)
+  })
+
+  test('select all in a document with only front matter selects all', async () => {
+    doc = await open('---\ntitle: Plan\n---\n')
+    selectAll()
+    expect(doc.view.state.selection).toBeInstanceOf(AllSelection)
   })
 })
